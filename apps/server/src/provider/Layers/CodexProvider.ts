@@ -232,6 +232,7 @@ export function buildCodexInitializeParams(): CodexSchema.V1InitializeParams {
     capabilities: {
       experimentalApi: true,
     },
+    codexHome: process.env.CODEX_HOME || `${process.env.HOME}/.codex`,
   };
 }
 
@@ -277,6 +278,7 @@ const probeCodexAppServerProvider = Effect.fn("probeCodexAppServerProvider")(fun
     capabilities: {
       experimentalApi: true,
     },
+    codexHome: resolvedHomePath || process.env.CODEX_HOME || `${process.env.HOME}/.codex`,
   });
   yield* client.notify("initialized", undefined);
 
