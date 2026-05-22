@@ -154,6 +154,9 @@ max_active_sessions = 1
 dir = ""
 name = "mayor"
 suspended = false
+min_active_sessions = 1
+inject_fragments = []
+append_fragments = []
 
 [[patches.named_session]]
 dir = "beads_rust"
