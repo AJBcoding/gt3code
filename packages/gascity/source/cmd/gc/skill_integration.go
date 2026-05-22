@@ -24,6 +24,14 @@ const sharedSkillCatalogSnapshotEnvVar = "GC_SHARED_SKILL_CATALOG_SNAPSHOT"
 //
 //	tmux, subprocess → eligible. Scope root on the host; agent reads
 //	                   files from that host filesystem.
+//	t3bridge         → eligible. The t3 server runs on the host and
+//	                   agent threads execute locally, so supervisor
+//	                   writes at scopeRoot are visible to the thread
+//	                   through the shared host filesystem. Same
+//	                   precondition as subprocess. NOT in
+//	                   isStage2EligibleSession because t3bridge has
+//	                   no PreStart consumer (the per-session-worktree
+//	                   path requires PreStart wiring).
 //	""               → eligible (workspace default is tmux).
 //	acp              → ineligible. In-process agent; scope-root files
 //	                   aren't what it reads from.
@@ -46,7 +54,7 @@ func canStage1Materialize(citySessionProvider string, agent *config.Agent) bool 
 		return false
 	}
 	switch strings.TrimSpace(citySessionProvider) {
-	case "", "tmux", "subprocess":
+	case "", "tmux", "subprocess", "t3bridge":
 		return true
 	default:
 		return false

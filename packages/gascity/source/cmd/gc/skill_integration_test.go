@@ -25,6 +25,8 @@ func TestIsStage2EligibleSession(t *testing.T) {
 		// subprocess runtime does not execute PreStart in v0.15.1 —
 		// ineligible per Phase 3 pass-1 review.
 		{"subprocess ineligible (no PreStart execution)", "subprocess", "", false},
+		// t3bridge has no PreStart consumer in v0.15.1 — Stage 1 only.
+		{"t3bridge ineligible (no PreStart execution)", "t3bridge", "", false},
 		{"k8s ineligible", "k8s", "", false},
 		{"acp city ineligible", "acp", "", false},
 		{"hybrid ineligible", "hybrid", "", false},
@@ -40,6 +42,43 @@ func TestIsStage2EligibleSession(t *testing.T) {
 			got := isStage2EligibleSession(c.cityProvider, agent)
 			if got != c.wantEligible {
 				t.Fatalf("isStage2EligibleSession(%q, %q) = %v, want %v",
+					c.cityProvider, c.agentSession, got, c.wantEligible)
+			}
+		})
+	}
+}
+
+func TestCanStage1Materialize(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name         string
+		cityProvider string
+		agentSession string
+		wantEligible bool
+	}{
+		{"default empty → tmux (eligible)", "", "", true},
+		{"tmux eligible", "tmux", "", true},
+		{"subprocess eligible (host scope root)", "subprocess", "", true},
+		// t3bridge runs the t3 server on the host; threads share the host
+		// filesystem, so supervisor writes at scopeRoot are visible to the
+		// agent thread — same precondition as subprocess.
+		{"t3bridge eligible (host FS shared with t3 threads)", "t3bridge", "", true},
+		{"k8s ineligible (pod does not share host scope root)", "k8s", "", false},
+		{"acp city ineligible", "acp", "", false},
+		{"hybrid ineligible", "hybrid", "", false},
+		{"exec prefix ineligible", "exec:./run.sh", "", false},
+		{"fake ineligible", "fake", "", false},
+		{"tmux + acp agent → ineligible", "tmux", "acp", false},
+		{"t3bridge + acp agent → ineligible", "t3bridge", "acp", false},
+	}
+	for _, c := range cases {
+		c := c
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			agent := &config.Agent{Session: c.agentSession}
+			got := canStage1Materialize(c.cityProvider, agent)
+			if got != c.wantEligible {
+				t.Fatalf("canStage1Materialize(%q, %q) = %v, want %v",
 					c.cityProvider, c.agentSession, got, c.wantEligible)
 			}
 		})

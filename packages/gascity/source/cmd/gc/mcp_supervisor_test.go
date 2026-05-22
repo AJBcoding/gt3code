@@ -138,9 +138,9 @@ command = "uvx"
 //
 // Parameterized over Stage-1-capable-but-Stage-2-ineligible providers.
 // Extend the providers slice as new providers join the Stage 1 allowlist
-// without joining Stage 2 (e.g. t3bridge after kit-2g6).
+// without joining Stage 2.
 func TestBuildStage1MCPTargetsSkipsStage2DestinedAgentsWhenStage2Ineligible(t *testing.T) {
-	providers := []string{"subprocess"}
+	providers := []string{"subprocess", "t3bridge"}
 	for _, providerName := range providers {
 		providerName := providerName
 		t.Run(providerName, func(t *testing.T) {
