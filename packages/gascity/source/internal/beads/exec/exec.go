@@ -21,16 +21,44 @@ import (
 // name as its first argument and communicates via stdin/stdout JSON.
 //
 // Exit codes: 0 = success, 1 = error (stderr has message), 2 = unknown
-// operation (treated as success for forward compatibility).
+// operation (treated as success for forward compatibility — except for
+// ops whose caller parses stdout into a single object: see
+// execOpRequiresParsedOutput).
 type Store struct {
 	script  string
 	timeout time.Duration
 	env     map[string]string
+	dir     string
 }
 
 // SetEnv sets environment variables passed to the script process.
 func (s *Store) SetEnv(env map[string]string) {
 	s.env = env
+}
+
+// SetDir sets the working directory for the script process. Empty means
+// inherit the parent process cwd. Set this when the script reads scope
+// state (.beads, etc.) from cwd — supervisor processes typically run with
+// cwd=/, which would otherwise cause the script to look in the wrong place.
+func (s *Store) SetDir(dir string) {
+	s.dir = dir
+}
+
+// execOpRequiresParsedOutput reports whether the Go caller will parse the
+// script's stdout into a single object (parseBead) and would therefore fail
+// confusingly with "unexpected end of JSON input" if stdout were empty.
+// For these ops, exit 2 must surface as a real error rather than be
+// swallowed as forward-compat silent success.
+//
+// List-style ops (list, ready, children, list-by-label, dep-list) call
+// parseBeadList, which returns an empty slice for empty input — silent
+// success there is harmless and preserved.
+func execOpRequiresParsedOutput(op string) bool {
+	switch op {
+	case "create", "get":
+		return true
+	}
+	return false
 }
 
 // NewStore returns a Store that delegates to the given script.
@@ -86,6 +114,9 @@ func (s *Store) run(stdinData []byte, args ...string) (string, error) {
 	cmd.WaitDelay = 2 * time.Second
 
 	cmd.Env = execProcessEnv(s.env)
+	if s.dir != "" {
+		cmd.Dir = s.dir
+	}
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -100,7 +131,9 @@ func (s *Store) run(stdinData []byte, args ...string) (string, error) {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
 			if exitErr.ExitCode() == 2 {
-				return "", nil
+				if len(args) == 0 || !execOpRequiresParsedOutput(args[0]) {
+					return "", nil
+				}
 			}
 		}
 		errMsg := strings.TrimSpace(stderr.String())

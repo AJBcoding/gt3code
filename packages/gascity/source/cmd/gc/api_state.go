@@ -229,6 +229,7 @@ func (cs *controllerState) openRigStore(provider, rigName, rigPath, prefix strin
 			copyExecProjectedBackendEnv(env, projected)
 		}
 		s.SetEnv(env)
+		s.SetDir(scopeRoot)
 		return s
 	}
 	switch provider {

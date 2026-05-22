@@ -913,6 +913,72 @@ func TestUnknownOperation_exit2(t *testing.T) {
 	}
 }
 
+// Exit 2 on create must NOT be silently swallowed: the caller will
+// parseBead("") and fail with "unexpected end of JSON input", masking the
+// real cause. Regression for kit-mzv.
+func TestCreate_exit2_returnsError(t *testing.T) {
+	dir := t.TempDir()
+	script := writeScript(t, dir, `echo "boom" >&2; exit 2`)
+	s := NewStore(script)
+
+	_, err := s.Create(beads.Bead{Title: "x"})
+	if err == nil {
+		t.Fatal("expected error from create exit 2, got nil")
+	}
+	if strings.Contains(err.Error(), "unexpected end of JSON input") {
+		t.Errorf("error must not be the masked JSON-parse symptom; got: %v", err)
+	}
+	if !strings.Contains(err.Error(), "boom") {
+		t.Errorf("error should surface script stderr (%q); got: %v", "boom", err)
+	}
+}
+
+// Same for get: parseBead("") would otherwise mask the real error.
+func TestGet_exit2_returnsError(t *testing.T) {
+	dir := t.TempDir()
+	script := writeScript(t, dir, `echo "no store" >&2; exit 2`)
+	s := NewStore(script)
+
+	_, err := s.Get("EX-1")
+	if err == nil {
+		t.Fatal("expected error from get exit 2, got nil")
+	}
+	if strings.Contains(err.Error(), "unexpected end of JSON input") {
+		t.Errorf("error must not be the masked JSON-parse symptom; got: %v", err)
+	}
+}
+
+// SetDir must cause the script to run with that working directory, so a
+// script that consults cwd (the gc-beads-br pool path that calls `br` from
+// the city dir) finds the right scope state even when the parent supervisor
+// process runs with cwd=/. Regression for kit-mzv.
+func TestSetDir_setsCwd(t *testing.T) {
+	dir := t.TempDir()
+	outFile := dir + "/cwd.txt"
+	script := writeScript(t, dir, `
+case "$1" in
+  list) pwd > "`+outFile+`"; echo "[]" ;;
+  *) exit 2 ;;
+esac
+`)
+	target := t.TempDir()
+	s := NewStore(script)
+	s.SetDir(target)
+
+	if _, err := s.ListOpen(); err != nil {
+		t.Fatalf("ListOpen: %v", err)
+	}
+	got, err := os.ReadFile(outFile)
+	if err != nil {
+		t.Fatalf("read cwd file: %v", err)
+	}
+	// macOS resolves /var/folders/... → /private/var/folders/... — accept either.
+	gotPath := strings.TrimSpace(string(got))
+	if gotPath != target && gotPath != "/private"+target {
+		t.Errorf("script cwd = %q, want %q (or /private-prefixed)", gotPath, target)
+	}
+}
+
 func TestTimeout(t *testing.T) {
 	if testing.Short() {
 		t.Skip("slow test")

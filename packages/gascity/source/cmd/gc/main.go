@@ -1173,6 +1173,7 @@ func openStoreAtForCity(storePath, cityPath string) (beads.Store, error) {
 		}
 		store := beadsexec.NewStore(strings.TrimPrefix(provider, "exec:"))
 		store.SetEnv(env)
+		store.SetDir(scopeRoot)
 		return store, nil
 	}
 	switch provider {
