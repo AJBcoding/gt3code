@@ -122,6 +122,113 @@ command = "uvx"
 	}
 }
 
+// TestBuildStage1MCPTargetsSkipsStage2DestinedAgentsWhenStage2Ineligible
+// is the kit-kl5 regression. When the session provider is in the Stage 1
+// allowlist but NOT the Stage 2 allowlist (today: subprocess; post-kit-2g6:
+// t3bridge), per-worktree agents (workDir!=scopeRoot) fail both clauses of
+// the gate at mcp_integration.go:563-571 and previously produced a fatal
+// "effective MCP cannot be delivered" return from buildStage1MCPTargets —
+// fatal-retry-looping the city at init. The per-tick reconciler's
+// (skipping) semantics didn't apply.
+//
+// The fix tightens the enumeration filter to mirror the gate's full Stage 1
+// predicate, skipping Stage-2-destined agents at the enumeration step so
+// they never reach the gate. Their MCP delivery remains Stage 2's
+// responsibility (deferred until the Stage 2 PreStart wiring bead lands).
+//
+// Parameterized over Stage-1-capable-but-Stage-2-ineligible providers.
+// Extend the providers slice as new providers join the Stage 1 allowlist
+// without joining Stage 2 (e.g. t3bridge after kit-2g6).
+func TestBuildStage1MCPTargetsSkipsStage2DestinedAgentsWhenStage2Ineligible(t *testing.T) {
+	providers := []string{"subprocess"}
+	for _, providerName := range providers {
+		providerName := providerName
+		t.Run(providerName, func(t *testing.T) {
+			cityPath := t.TempDir()
+			cityMCP := filepath.Join(cityPath, "agents", "mayor", "mcp", "notes.toml")
+			writeMCPSource(t, cityMCP, `
+name = "notes"
+command = "uvx"
+`)
+			worktreeMCP := filepath.Join(cityPath, "agents", "worker", "mcp", "kb.toml")
+			writeMCPSource(t, worktreeMCP, `
+name = "kb"
+command = "uvx"
+`)
+
+			cfg := &config.City{
+				Workspace: config.Workspace{Provider: "gemini"},
+				Providers: map[string]config.ProviderSpec{
+					"gemini": {Command: "echo", PromptMode: "none"},
+				},
+				Session: config.SessionConfig{Provider: providerName},
+				Agents: []config.Agent{
+					// City-scoped, no WorkDir override → workDir == scopeRoot (= cityPath).
+					// Stage-1-destined. Should appear in the returned targets.
+					{Name: "mayor", Scope: "city", Provider: "gemini", MCPDir: filepath.Dir(cityMCP)},
+					// City-scoped but with a per-worktree WorkDir → workDir != scopeRoot.
+					// Stage-2-destined. With the kit-kl5 fix, MUST be silently skipped
+					// rather than producing a fatal gate error.
+					{Name: "worker", Scope: "city", Provider: "gemini", WorkDir: ".gc/worktrees/{{.Agent}}", MaxActiveSessions: intPtr(2), MCPDir: filepath.Dir(worktreeMCP)},
+				},
+			}
+
+			targets, err := buildStage1MCPTargets(cityPath, cfg, stubLookPath)
+			if err != nil {
+				t.Fatalf("buildStage1MCPTargets returned fatal where it should have skipped Stage-2-destined agent: %v", err)
+			}
+			if len(targets) != 1 {
+				t.Fatalf("expected exactly 1 stage-1 target (mayor), got %d: %+v", len(targets), targets)
+			}
+			// Sanity: the surviving target is the city-scoped agent (mayor),
+			// not the per-worktree one (worker).
+			gotAgents := strings.Join(targets[0].Agents, ",")
+			if !strings.Contains(gotAgents, "mayor") {
+				t.Fatalf("expected mayor in surviving target agents, got %q", gotAgents)
+			}
+			if strings.Contains(gotAgents, "worker") {
+				t.Fatalf("worker (Stage-2-destined) should have been skipped, got %q", gotAgents)
+			}
+		})
+	}
+}
+
+// TestRunStage1MCPProjectionInitSucceedsWithMixedStageAgents validates the
+// kit-kl5 outcome at the runStage1MCPProjection layer: the supervisor's
+// "projecting_mcp" init step must NOT fatal when a city configures Stage-1
+// and Stage-2-destined agents on a Stage-1-capable-but-Stage-2-ineligible
+// provider. This is the integration-level mirror of the regression above.
+func TestRunStage1MCPProjectionInitSucceedsWithMixedStageAgents(t *testing.T) {
+	cityPath := t.TempDir()
+	mayorMCP := filepath.Join(cityPath, "agents", "mayor", "mcp", "notes.toml")
+	writeMCPSource(t, mayorMCP, `
+name = "notes"
+command = "uvx"
+`)
+	workerMCP := filepath.Join(cityPath, "agents", "worker", "mcp", "kb.toml")
+	writeMCPSource(t, workerMCP, `
+name = "kb"
+command = "uvx"
+`)
+
+	cfg := &config.City{
+		Workspace: config.Workspace{Provider: "gemini"},
+		Providers: map[string]config.ProviderSpec{
+			"gemini": {Command: "echo", PromptMode: "none"},
+		},
+		Session: config.SessionConfig{Provider: "subprocess"},
+		Agents: []config.Agent{
+			{Name: "mayor", Scope: "city", Provider: "gemini", MCPDir: filepath.Dir(mayorMCP)},
+			{Name: "worker", Scope: "city", Provider: "gemini", WorkDir: ".gc/worktrees/{{.Agent}}", MaxActiveSessions: intPtr(2), MCPDir: filepath.Dir(workerMCP)},
+		},
+	}
+
+	var stderr bytes.Buffer
+	if err := runStage1MCPProjection(cityPath, cfg, stubLookPath, &stderr); err != nil {
+		t.Fatalf("runStage1MCPProjection should succeed when one agent is Stage-2-destined; got: %v\nstderr: %s", err, stderr.String())
+	}
+}
+
 func TestRunStage1MCPProjectionPropagatesManagedDirReadErrors(t *testing.T) {
 	// Permission / corruption errors reading .gc/mcp-managed/ must
 	// surface rather than be silently treated as "nothing to do" —

@@ -145,6 +145,25 @@ func buildStage1MCPTargets(cityPath string, cfg *config.City, lookPath config.Lo
 		if !canStage1Materialize(cfg.Session.Provider, agent) {
 			continue
 		}
+		// Mirror the gate's stage1 condition at mcp_integration.go:563
+		// (canStage1Materialize && workDir==scopeRoot). The capability filter
+		// above is necessary but not sufficient: agents with workDir!=scopeRoot
+		// belong to the Stage 2 per-tick delivery path, not Stage 1
+		// enumeration. Without this pre-check, providers in the Stage 1
+		// allowlist but not the Stage 2 allowlist (e.g. subprocess) produce
+		// a fatal "effective MCP cannot be delivered" at city init for any
+		// per-worktree agent with MCP fragments — buildDesiredState's
+		// per-tick path skips the same gate failure with (skipping), so
+		// init's fatal-where-tick-skips behaviour was a filter-completeness
+		// oversight rather than deliberate safety. See kit-kl5.
+		identity := agent.QualifiedName()
+		workDir, err := resolveWorkDirForQualifiedName(cityPath, cfg, agent, identity)
+		if err != nil {
+			return nil, fmt.Errorf("agent %q: %w", agent.QualifiedName(), err)
+		}
+		if canonicaliseFilePath(workDir, cityPath) != agentScopeRoot(agent, cityPath, cfg.Rigs) {
+			continue
+		}
 		view, err := resolveConfiguredAgentMCPProjection(cityPath, cfg, agent, lookPath)
 		if err != nil {
 			return nil, fmt.Errorf("agent %q: %w", agent.QualifiedName(), err)
