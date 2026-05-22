@@ -1,4 +1,5 @@
 [workspace]
+prefix = "gbr"
 provider = "codex"
 suspended = false
 install_agent_hooks = ["codex"]
@@ -72,8 +73,8 @@ suspended = false
 provider = "codex"
 append_fragments = ["beads-rust-backend"]
 wake_mode = "resume"
-min_active_sessions = 1
 max_active_sessions = 5
+min_active_sessions = 1
 
 [[patches.agent]]
 dir = "beads_rust"
@@ -96,8 +97,8 @@ suspended = false
 provider = "codex"
 append_fragments = ["beads-rust-backend"]
 wake_mode = "resume"
-min_active_sessions = 1
 max_active_sessions = 5
+min_active_sessions = 1
 
 [[patches.agent]]
 dir = "agentic-flow"
@@ -188,6 +189,9 @@ provider = "t3bridge"
 
 [daemon]
 formula_v2 = true
+
+[api]
+port = 8373
 
 [agent_defaults]
 append_fragments = ["cass-search", "cm-memory", "agent-mail-secondary", "ubs-scan"]

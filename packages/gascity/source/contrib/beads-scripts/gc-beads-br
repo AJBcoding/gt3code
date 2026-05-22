@@ -34,10 +34,15 @@ trap cleanup_issue_metadata_cache EXIT
 
 # If BR_DIR is set, change to that directory so br uses it as the store root.
 # Gas City exec providers project GC_STORE_ROOT for city/rig-scoped stores.
+# Fallback to BEADS_DIR's parent (workaround: Go supervisor sets BEADS_DIR but
+# not GC_STORE_ROOT for HQ exec-provider invocations — see
+# packages/gascity/source/cmd/gc/beads_provider_lifecycle.go:601-607).
 if [ -n "${BR_DIR:-}" ]; then
   cd "$BR_DIR"
 elif [ -n "${GC_STORE_ROOT:-}" ]; then
   cd "$GC_STORE_ROOT"
+elif [ -n "${BEADS_DIR:-}" ]; then
+  cd "$(dirname "$BEADS_DIR")"
 fi
 
 if [ -z "${BR_BIN:-}" ]; then
