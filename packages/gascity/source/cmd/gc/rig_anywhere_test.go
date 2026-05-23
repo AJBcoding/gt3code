@@ -1312,7 +1312,11 @@ func TestRigAnywhere_ResolveRigToContext(t *testing.T) {
 		if err != nil {
 			t.Fatalf("resolveRigToContext: %v", err)
 		}
-		if ctx.CityPath != cityPath {
+		// Canonicalize both sides — resolveRigToContext returns the realpath
+		// (e.g. /private/tmp/...) while setupCity returns the raw t.TempDir()
+		// path (/tmp/...). Comparing them directly fails on macOS where /tmp
+		// is a symlink to /private/tmp. kit-jwa.
+		if canonicalTestPath(ctx.CityPath) != canonicalTestPath(cityPath) {
 			t.Errorf("CityPath = %q, want %q", ctx.CityPath, cityPath)
 		}
 		if ctx.RigName != "local-rig" {
@@ -1348,7 +1352,8 @@ func TestRigAnywhere_ResolveRigToContext(t *testing.T) {
 		if err != nil {
 			t.Fatalf("resolveRigToContext: %v", err)
 		}
-		if ctx.CityPath != cityPath {
+		// kit-jwa: canonicalize for macOS /tmp vs /private/tmp.
+		if canonicalTestPath(ctx.CityPath) != canonicalTestPath(cityPath) {
 			t.Errorf("CityPath = %q, want %q", ctx.CityPath, cityPath)
 		}
 		if ctx.RigName != "local-load-error-rig" {
@@ -1385,7 +1390,8 @@ func TestRigAnywhere_ResolveRigToContext(t *testing.T) {
 		if err != nil {
 			t.Fatalf("resolveRigToContext: %v", err)
 		}
-		if ctx.CityPath != cityPath {
+		// kit-jwa: canonicalize for macOS /tmp vs /private/tmp.
+		if canonicalTestPath(ctx.CityPath) != canonicalTestPath(cityPath) {
 			t.Errorf("CityPath = %q, want %q", ctx.CityPath, cityPath)
 		}
 		if ctx.RigName != "local-load-error-path-rig" {
