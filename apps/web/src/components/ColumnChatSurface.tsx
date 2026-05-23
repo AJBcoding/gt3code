@@ -25,6 +25,8 @@ import {
   useColumnsStore,
   type ColumnId,
 } from "../columnsStateStore";
+import { useStore, type AppState } from "../store";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
 const COLUMN_COLOR_VARS = [
   "color-mix(in oklab, var(--primary) 60%, transparent)",
@@ -105,6 +107,13 @@ export function ColumnChatSurface({ columnId }: { columnId: ColumnId }) {
             turnId={diffState.turnId}
             filePath={diffState.filePath}
             onClose={intent.closeDiff}
+          />
+        ) : null}
+        {column.threadRef ? (
+          <ColumnRecapLine
+            envId={column.threadRef.environmentId}
+            threadId={column.threadRef.threadId}
+            accentColor={accentColor}
           />
         ) : null}
         <ColumnFooter
@@ -193,6 +202,78 @@ function ColumnDiffPendingBadge({
           Close
         </button>
       </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// ColumnRecapLine — italicized "what are we working on" line
+// ---------------------------------------------------------------------------
+//
+// Project 3 M-col-3. v1 reads from the thread's SidebarThreadSummary so we
+// can show the thread title + current turn state without subscribing to
+// the full ChatView state graph. Richer recap (synthesized from latest
+// activity / tool calls) is a future enhancement.
+
+function makeRecapSummarySelector(envId: EnvironmentId, threadId: ThreadId) {
+  return (state: AppState) => {
+    const envState = state.environmentStateById[envId];
+    if (!envState) return null;
+    const summary = envState.sidebarThreadSummaryById[threadId];
+    if (!summary) return null;
+    return {
+      title: summary.title || `thread ${threadId.slice(-8)}`,
+      turnState: summary.latestTurn?.state ?? null,
+      sessionStatus: summary.session?.status ?? null,
+    };
+  };
+}
+
+function describeActivity(input: {
+  turnState: string | null;
+  sessionStatus: string | null;
+}): { label: string; active: boolean } {
+  if (input.turnState === "running") return { label: "working…", active: true };
+  if (input.turnState === "interrupted") return { label: "interrupted", active: false };
+  if (input.turnState === "error") return { label: "errored", active: false };
+  if (input.sessionStatus === "closed") return { label: "ended", active: false };
+  if (input.sessionStatus === "connecting") return { label: "connecting…", active: true };
+  return { label: "idle", active: false };
+}
+
+function ColumnRecapLine({
+  envId,
+  threadId,
+  accentColor,
+}: {
+  envId: EnvironmentId;
+  threadId: ThreadId;
+  accentColor: string;
+}) {
+  const selector = useMemo(() => makeRecapSummarySelector(envId, threadId), [envId, threadId]);
+  const summary = useStore(selector);
+
+  if (!summary) return null;
+  const activity = describeActivity({
+    turnState: summary.turnState,
+    sessionStatus: summary.sessionStatus,
+  });
+
+  return (
+    <div
+      className="flex-shrink-0 flex items-center gap-2 border-t px-3 py-1 text-xs italic text-muted-foreground"
+      style={{ borderTopColor: accentColor }}
+    >
+      {activity.active ? (
+        <span
+          className="h-1.5 w-1.5 rounded-full"
+          style={{ background: accentColor }}
+          aria-label="active"
+        />
+      ) : null}
+      <span className="truncate">
+        {summary.title} · {activity.label}
+      </span>
     </div>
   );
 }
