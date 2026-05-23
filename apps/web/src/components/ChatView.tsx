@@ -39,6 +39,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useShallow } from "zustand/react/shallow";
 import { useGitStatus } from "~/lib/gitStatusState";
+import { useColumnContext } from "./columnContext";
 import { usePrimaryEnvironmentId } from "../environments/primary";
 import { readEnvironmentApi } from "../environmentApi";
 import { isElectron } from "../env";
@@ -643,6 +644,10 @@ export default function ChatView(props: ChatViewProps) {
   const timestampFormat = settings.timestampFormat;
   const autoOpenPlanSidebar = settings.autoOpenPlanSidebar;
   const navigate = useNavigate();
+  // When ChatView is mounted inside a column of /columns, route actions
+  // that would normally navigate() the window to a single-thread URL go
+  // through these callbacks so we stay in /columns. See ColumnChatSurface.
+  const columnContext = useColumnContext();
   const rawSearch = useSearch({
     strict: false,
     select: (params) => parseDiffRouteSearch(params),
@@ -817,7 +822,9 @@ export default function ChatView(props: ChatViewProps) {
     composerInteractionMode ?? activeThread?.interactionMode ?? DEFAULT_INTERACTION_MODE;
   const isLocalDraftThread = !isServerThread && localDraftThread !== undefined;
   const canCheckoutPullRequestIntoThread = isLocalDraftThread;
-  const diffOpen = rawSearch.diff === "1";
+  // In column mode, diff open state lives in the columns store (per-column),
+  // not the route's search params (which would apply to a single-thread URL).
+  const diffOpen = columnContext ? columnContext.diffOpen : rawSearch.diff === "1";
   const activeThreadId = activeThread?.id ?? null;
   const activeThreadRef = useMemo(
     () => (activeThread ? scopeThreadRef(activeThread.environmentId, activeThread.id) : null),
@@ -1710,6 +1717,16 @@ export default function ChatView(props: ChatViewProps) {
     if (!diffOpen) {
       onDiffPanelOpen?.();
     }
+    if (columnContext) {
+      // In column mode: flip per-column diff state instead of navigating
+      // the whole window to a single-thread URL.
+      if (diffOpen) {
+        columnContext.intent.closeDiff();
+      } else {
+        columnContext.intent.openDiff();
+      }
+      return;
+    }
     void navigate({
       to: "/$environmentId/$threadId",
       params: {
@@ -1722,7 +1739,7 @@ export default function ChatView(props: ChatViewProps) {
         return diffOpen ? { ...rest, diff: undefined } : { ...rest, diff: "1" };
       },
     });
-  }, [diffOpen, environmentId, isServerThread, navigate, onDiffPanelOpen, threadId]);
+  }, [columnContext, diffOpen, environmentId, isServerThread, navigate, onDiffPanelOpen, threadId]);
 
   const envLocked = Boolean(
     activeThread &&
@@ -3326,6 +3343,15 @@ export default function ChatView(props: ChatViewProps) {
       .then(() => {
         // Signal that the plan sidebar should open on the new thread when enabled.
         planSidebarOpenOnNextThreadRef.current = autoOpenPlanSidebar;
+        if (columnContext) {
+          // In column mode: rebind this column to the new thread instead of
+          // navigating the window. Keeps the user in /columns.
+          columnContext.intent.rebindToThread({
+            environmentId: activeThread.environmentId,
+            threadId: nextThreadId,
+          });
+          return undefined;
+        }
         return navigate({
           to: "/$environmentId/$threadId",
           params: {
@@ -3361,6 +3387,7 @@ export default function ChatView(props: ChatViewProps) {
     activeThread,
     beginLocalDispatch,
     activeEnvironmentUnavailable,
+    columnContext,
     isConnecting,
     isSendBusy,
     isServerThread,
@@ -3466,6 +3493,12 @@ export default function ChatView(props: ChatViewProps) {
         return;
       }
       onDiffPanelOpen?.();
+      if (columnContext) {
+        columnContext.intent.openDiff(
+          filePath !== undefined ? { turnId, filePath } : { turnId },
+        );
+        return;
+      }
       void navigate({
         to: "/$environmentId/$threadId",
         params: {
@@ -3480,7 +3513,7 @@ export default function ChatView(props: ChatViewProps) {
         },
       });
     },
-    [environmentId, isServerThread, navigate, onDiffPanelOpen, threadId],
+    [columnContext, environmentId, isServerThread, navigate, onDiffPanelOpen, threadId],
   );
   // Both the Map and the revert handler are read from refs at call-time so
   // the callback reference is fully stable and never busts context identity.

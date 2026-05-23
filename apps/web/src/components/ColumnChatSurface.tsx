@@ -2,17 +2,25 @@
  * <ColumnChatSurface columnId={…} /> — the per-column unit of the
  * multi-column workspace. Reads its threadRef from the columnsStateStore
  * by columnId, wraps a <ChatView> in a ColumnContext.Provider so the
- * subtree knows it's in column mode, and forwards focus events to the
- * columnsStateStore.
+ * subtree (ChatView) knows it's in column mode and routes actions
+ * through column-aware callbacks instead of useNavigate().
  *
- * Project 3 M-col-1 (rev-t7q).
+ * Project 3:
+ *  M-col-1  — context + focus frame
+ *  M-col-1b — column-aware action callbacks (rebindToThread, openDiff,
+ *             closeDiff) so ChatView stays in /columns
  */
 import { useCallback, useMemo } from "react";
 
 import ChatView from "./ChatView";
-import { ColumnContextProvider, type ColumnContextValue } from "./columnContext";
+import {
+  ColumnContextProvider,
+  type ColumnContextValue,
+  type ColumnRouteIntent,
+} from "./columnContext";
 import {
   selectColumnById,
+  selectColumnDiff,
   useColumnsStore,
   type ColumnId,
 } from "../columnsStateStore";
@@ -28,17 +36,35 @@ const COLUMN_COLOR_VARS = [
 export function ColumnChatSurface({ columnId }: { columnId: ColumnId }) {
   const column = useColumnsStore((state) => selectColumnById(state, columnId));
   const focused = useColumnsStore((state) => state.focusedColumnId === columnId);
+  const diffState = useColumnsStore((state) => selectColumnDiff(state, columnId));
   const setFocusedColumn = useColumnsStore((state) => state.setFocusedColumn);
+  const bindColumn = useColumnsStore((state) => state.bindColumn);
+  const setColumnDiff = useColumnsStore((state) => state.setColumnDiff);
 
-  const contextValue = useMemo<ColumnContextValue>(() => ({ columnId }), [columnId]);
+  const intent = useMemo<ColumnRouteIntent>(
+    () => ({
+      rebindToThread: ({ environmentId, threadId }) =>
+        bindColumn(columnId, { environmentId, threadId }),
+      openDiff: (input) =>
+        setColumnDiff(columnId, {
+          turnId: input?.turnId ?? null,
+          filePath: input?.filePath ?? null,
+        }),
+      closeDiff: () => setColumnDiff(columnId, null),
+    }),
+    [bindColumn, columnId, setColumnDiff],
+  );
+
+  const contextValue = useMemo<ColumnContextValue>(
+    () => ({ columnId, diffOpen: diffState.open, intent }),
+    [columnId, diffState.open, intent],
+  );
 
   const handleFocusCapture = useCallback(() => {
     setFocusedColumn(columnId);
   }, [columnId, setFocusedColumn]);
 
   if (!column) {
-    // Column was removed from layout while still mounted somewhere — should
-    // be transient; render nothing.
     return null;
   }
 
@@ -55,7 +81,6 @@ export function ColumnChatSurface({ columnId }: { columnId: ColumnId }) {
         onMouseDownCapture={handleFocusCapture}
         style={
           {
-            // Drawn via box-shadow inset so it doesn't add layout width.
             boxShadow: focused
               ? `inset 0 0 0 2px ${accentColor}`
               : `inset 0 0 0 1px transparent`,
@@ -72,9 +97,19 @@ export function ColumnChatSurface({ columnId }: { columnId: ColumnId }) {
         ) : (
           <ColumnEmptyState columnId={columnId} accentColor={accentColor} />
         )}
-        <ColumnFooter accentColor={accentColor} columnId={columnId} threadId={
-          column.threadRef?.threadId ?? null
-        } />
+        {diffState.open ? (
+          <ColumnDiffPendingBadge
+            accentColor={accentColor}
+            turnId={diffState.turnId}
+            filePath={diffState.filePath}
+            onClose={intent.closeDiff}
+          />
+        ) : null}
+        <ColumnFooter
+          accentColor={accentColor}
+          columnId={columnId}
+          threadId={column.threadRef?.threadId ?? null}
+        />
       </div>
     </ColumnContextProvider>
   );
@@ -117,6 +152,45 @@ function ColumnFooter({
     >
       <span>col {columnId.slice(-4)}</span>
       {threadId ? <span className="ml-2 normal-case">· {threadId.slice(-12)}</span> : null}
+    </div>
+  );
+}
+
+function ColumnDiffPendingBadge({
+  accentColor,
+  turnId,
+  filePath,
+  onClose,
+}: {
+  accentColor: string;
+  turnId: string | null;
+  filePath: string | null;
+  onClose: () => void;
+}) {
+  // Placeholder until an inline column-local <DiffPanel> lands as a
+  // follow-up (deferred from M-col-1b — needs the panel to be narrow
+  // enough to fit inside a column, or a sheet/drawer pattern).
+  return (
+    <div
+      className="flex-shrink-0 border-t bg-muted/40 px-3 py-2 text-xs"
+      style={{ borderTopColor: accentColor }}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <div className="font-medium">Diff requested (inline view pending)</div>
+          <div className="mt-0.5 text-muted-foreground">
+            {turnId ? <span>turn {turnId.slice(-8)}</span> : <span>full thread diff</span>}
+            {filePath ? <span className="ml-2">· {filePath}</span> : null}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded border border-border bg-background px-2 py-0.5 text-[11px]"
+        >
+          Close
+        </button>
+      </div>
     </div>
   );
 }

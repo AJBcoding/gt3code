@@ -10,7 +10,7 @@
  */
 import { create } from "zustand";
 
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId, TurnId } from "@t3tools/contracts";
 
 export type ColumnId = string & { readonly __columnId: unique symbol };
 
@@ -27,9 +27,16 @@ export interface ColumnSlot {
   colorIndex: number;
 }
 
+export interface ColumnDiffState {
+  open: boolean;
+  turnId: TurnId | null;
+  filePath: string | null;
+}
+
 export interface ColumnsState {
   columns: readonly ColumnSlot[];
   focusedColumnId: ColumnId | null;
+  diffStateByColumnId: Readonly<Record<string, ColumnDiffState>>;
 }
 
 export interface ColumnsStore extends ColumnsState {
@@ -37,6 +44,10 @@ export interface ColumnsStore extends ColumnsState {
   setFocusedColumn: (columnId: ColumnId | null) => void;
   bindColumn: (columnId: ColumnId, threadRef: ColumnThreadRef) => void;
   unbindColumn: (columnId: ColumnId) => void;
+  setColumnDiff: (
+    columnId: ColumnId,
+    diff: { turnId?: TurnId | null; filePath?: string | null } | null,
+  ) => void;
 }
 
 let columnIdSeed = 0;
@@ -59,7 +70,10 @@ export function makeColumnSlot(input: {
 const INITIAL_STATE: ColumnsState = {
   columns: [],
   focusedColumnId: null,
+  diffStateByColumnId: {},
 };
+
+const CLOSED_DIFF: ColumnDiffState = { open: false, turnId: null, filePath: null };
 
 export const useColumnsStore = create<ColumnsStore>((set) => ({
   ...INITIAL_STATE,
@@ -88,6 +102,21 @@ export const useColumnsStore = create<ColumnsStore>((set) => ({
         c.columnId === columnId ? { ...c, threadRef: null } : c,
       ),
     })),
+
+  setColumnDiff: (columnId, diff) =>
+    set((state) => {
+      const next = { ...state.diffStateByColumnId };
+      if (diff === null) {
+        next[columnId] = CLOSED_DIFF;
+      } else {
+        next[columnId] = {
+          open: true,
+          turnId: diff.turnId ?? null,
+          filePath: diff.filePath ?? null,
+        };
+      }
+      return { diffStateByColumnId: next };
+    }),
 }));
 
 /** Selector: get a column by id. */
@@ -104,4 +133,9 @@ export function selectColumnThreadRef(
   columnId: ColumnId,
 ): ColumnThreadRef | null {
   return selectColumnById(state, columnId)?.threadRef ?? null;
+}
+
+/** Selector: get a column's diff state (closed by default). */
+export function selectColumnDiff(state: ColumnsState, columnId: ColumnId): ColumnDiffState {
+  return state.diffStateByColumnId[columnId] ?? CLOSED_DIFF;
 }
