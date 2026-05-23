@@ -21,15 +21,17 @@ function normalizeSearchString(value: unknown): string | undefined {
 
 export function stripDiffSearchParams<T extends Record<string, unknown>>(
   params: T,
-): Omit<T, "panel" | "diff" | "diffTurnId" | "diffFilePath"> {
+): Omit<T, "panel" | "diff" | "diffTurnId" | "diffFilePath" | "col0" | "col1"> {
   const {
     panel: _panel,
     diff: _diff,
     diffTurnId: _diffTurnId,
     diffFilePath: _diffFilePath,
+    col0: _col0,
+    col1: _col1,
     ...rest
   } = params;
-  return rest as Omit<T, "panel" | "diff" | "diffTurnId" | "diffFilePath">;
+  return rest as Omit<T, "panel" | "diff" | "diffTurnId" | "diffFilePath" | "col0" | "col1">;
 }
 
 export function parseDiffRouteSearch(search: Record<string, unknown>): DiffRouteSearch {
