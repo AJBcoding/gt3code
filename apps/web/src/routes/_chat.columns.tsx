@@ -48,6 +48,7 @@ function ColumnsRouteView() {
   const columns = useColumnsStore((state) => state.columns);
   const setLayout = useColumnsStore((state) => state.setLayout);
   const addColumn = useColumnsStore((state) => state.addColumn);
+  const setFocusedColumn = useColumnsStore((state) => state.setFocusedColumn);
 
   // Seed once: URL params win on first mount only if persisted state is empty.
   useEffect(() => {
@@ -56,6 +57,34 @@ function ColumnsRouteView() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // M-col-4: Cmd/Ctrl + 1..5 focuses the column at that index. Other
+  // shortcuts (Cmd+Enter to send to focused column, Tab cycling) are
+  // deferred follow-ups. Cmd+Enter likely already works via ChatView's
+  // existing handler combined with M-col-1c's focused-column gate.
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+      const digit = parseInt(event.key, 10);
+      if (!Number.isInteger(digit) || digit < 1 || digit > 9) return;
+      const target = columns[digit - 1];
+      if (!target) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setFocusedColumn(target.columnId);
+      // Move DOM focus into the column so screen readers + composer
+      // keystrokes route to the right ChatView.
+      const el = document.querySelector(`[data-column-id="${target.columnId}"]`);
+      if (el instanceof HTMLElement) {
+        const focusTarget =
+          (el.querySelector("textarea, input, [contenteditable='true']") as HTMLElement | null) ??
+          el;
+        focusTarget.focus();
+      }
+    };
+    window.addEventListener("keydown", handler, true);
+    return () => window.removeEventListener("keydown", handler, true);
+  }, [columns, setFocusedColumn]);
 
   const canAddColumn = columns.length < MAX_COLUMNS;
   const panelSize = columns.length > 0 ? 100 / columns.length : 100;

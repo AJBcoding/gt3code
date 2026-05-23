@@ -111,6 +111,7 @@ export function ColumnChatSurface({ columnId }: { columnId: ColumnId }) {
         ) : null}
         {column.threadRef ? (
           <ColumnRecapLine
+            columnId={columnId}
             envId={column.threadRef.environmentId}
             threadId={column.threadRef.threadId}
             accentColor={accentColor}
@@ -232,32 +233,45 @@ function makeRecapSummarySelector(envId: EnvironmentId, threadId: ThreadId) {
 function describeActivity(input: {
   turnState: string | null;
   sessionStatus: string | null;
-}): { label: string; active: boolean } {
-  if (input.turnState === "running") return { label: "working…", active: true };
-  if (input.turnState === "interrupted") return { label: "interrupted", active: false };
-  if (input.turnState === "error") return { label: "errored", active: false };
-  if (input.sessionStatus === "closed") return { label: "ended", active: false };
-  if (input.sessionStatus === "connecting") return { label: "connecting…", active: true };
-  return { label: "idle", active: false };
+}): { label: string; active: boolean; ended: boolean } {
+  if (input.turnState === "running") return { label: "working…", active: true, ended: false };
+  if (input.turnState === "interrupted")
+    return { label: "interrupted", active: false, ended: false };
+  if (input.turnState === "error") return { label: "errored", active: false, ended: true };
+  if (input.sessionStatus === "closed") return { label: "ended", active: false, ended: true };
+  if (input.sessionStatus === "connecting")
+    return { label: "connecting…", active: true, ended: false };
+  return { label: "idle", active: false, ended: false };
 }
 
 function ColumnRecapLine({
+  columnId,
   envId,
   threadId,
   accentColor,
 }: {
+  columnId: ColumnId;
   envId: EnvironmentId;
   threadId: ThreadId;
   accentColor: string;
 }) {
   const selector = useMemo(() => makeRecapSummarySelector(envId, threadId), [envId, threadId]);
   const summary = useStore(selector);
+  const unbindColumn = useColumnsStore((state) => state.unbindColumn);
 
   if (!summary) return null;
   const activity = describeActivity({
     turnState: summary.turnState,
     sessionStatus: summary.sessionStatus,
   });
+
+  // M-col-5: when the crew has ended/errored, surface a restart action
+  // inline. v1 just unbinds the column so the user can pick a fresh
+  // thread via the header picker — the existing transcript stays
+  // readable since ChatView remains mounted until the user navigates
+  // (rebind triggers re-mount). Clone-original-prompt restart is
+  // deferred to a follow-up bead.
+  const showRestart = activity.ended;
 
   return (
     <div
@@ -271,9 +285,19 @@ function ColumnRecapLine({
           aria-label="active"
         />
       ) : null}
-      <span className="truncate">
+      <span className="truncate flex-1">
         {summary.title} · {activity.label}
       </span>
+      {showRestart ? (
+        <button
+          type="button"
+          onClick={() => unbindColumn(columnId)}
+          className="not-italic rounded border border-border bg-background px-2 py-0.5 text-[10px] uppercase tracking-wide hover:bg-muted"
+          title="Pick a new thread for this column (clone-prompt restart is a follow-up)"
+        >
+          Restart
+        </button>
+      ) : null}
     </div>
   );
 }
