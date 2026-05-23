@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -1908,8 +1909,59 @@ func (p *Provider) ListRunning(prefix string) ([]string, error) {
 	return names, nil
 }
 
+// runT3BridgePreStart executes cfg.PreStart commands host-side before the
+// session envelope is sent to the desktop client. Mirrors tmux's
+// tmuxStartOps.runSetupCommand pattern — exec.CommandContext("sh", "-c", cmd)
+// with workDir + env.
+//
+// Stage 2 MCP delivery for t3bridge depends on this: the
+// appendMaterializeSkillsPreStart and appendProjectMCPPreStart helpers in
+// cmd/gc/{skill_integration,mcp_integration}.go generate PreStart commands
+// like `"${GC_BIN:-gc}" internal materialize-skills --agent X --workdir Y`
+// and `... internal project-mcp ...`. Those commands write .mcp.json and the
+// skill snapshot file into the per-agent workdir. Until this runner existed,
+// t3bridge serialized PreStart into execStartConfig at provider.go:1353 and
+// shipped it to a desktop client that has no PreStart consumer, so the
+// commands silently disappeared — exactly the "claims eligibility but drops
+// PreStart" pathology the comment on isStage2EligibleSession warns about.
+//
+// With this runner in place, t3bridge can be added to the
+// isStage2EligibleSession allowlist (kit-bxw).
+func runT3BridgePreStart(ctx context.Context, cfg runtime.Config) error {
+	if len(cfg.PreStart) == 0 {
+		return nil
+	}
+	if strings.TrimSpace(cfg.WorkDir) == "" {
+		// Workdir is what PreStart commands target — nothing to do.
+		return nil
+	}
+	if err := os.MkdirAll(cfg.WorkDir, 0o755); err != nil {
+		return fmt.Errorf("create workdir %q: %w", cfg.WorkDir, err)
+	}
+	const perCmdTimeout = 30 * time.Second
+	for i, cmdStr := range cfg.PreStart {
+		cctx, cancel := context.WithTimeout(ctx, perCmdTimeout)
+		c := exec.CommandContext(cctx, "sh", "-c", cmdStr)
+		c.Dir = cfg.WorkDir
+		c.Env = os.Environ()
+		for k, v := range cfg.Env {
+			c.Env = append(c.Env, k+"="+v)
+		}
+		out, err := c.CombinedOutput()
+		cancel()
+		if err != nil {
+			return fmt.Errorf("pre_start[%d] %q in %s: %w (output: %s)", i, cmdStr, cfg.WorkDir, err, strings.TrimSpace(string(out)))
+		}
+	}
+	return nil
+}
+
 func (p *Provider) Start(ctx context.Context, name string, cfg runtime.Config) error {
 	fmt.Fprintf(os.Stderr, "t3bridge: Start(%s) called, wsURL=%s\n", name, resolveWsURL())
+
+	if err := runT3BridgePreStart(ctx, cfg); err != nil {
+		return softenBridgeStartupError(fmt.Errorf("t3bridge: pre_start: %w", err))
+	}
 
 	var envelope StartupEnvelope
 	hasWorktree := false

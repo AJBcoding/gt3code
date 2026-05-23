@@ -100,7 +100,14 @@ func isStage2EligibleSession(citySessionProvider string, agent *config.Agent) bo
 		return false
 	}
 	switch strings.TrimSpace(citySessionProvider) {
-	case "", "tmux":
+	case "", "tmux", "t3bridge":
+		// t3bridge added (kit-bxw): the t3bridge.Provider.Start() now
+		// calls runT3BridgePreStart() before the envelope is shipped,
+		// which executes cfg.PreStart commands host-side against the
+		// per-agent workdir. This is the same pattern tmux uses
+		// (adapter.go runPreStart). Without this runner, t3bridge
+		// silently dropped PreStart — see internal/runtime/t3bridge/
+		// provider.go:runT3BridgePreStart for the full rationale.
 		return true
 	default:
 		// subprocess, k8s, acp, fake, fail, hybrid, exec:<script>, ...
