@@ -25,14 +25,17 @@ func TestIsStage2EligibleSession(t *testing.T) {
 		// subprocess runtime does not execute PreStart in v0.15.1 —
 		// ineligible per Phase 3 pass-1 review.
 		{"subprocess ineligible (no PreStart execution)", "subprocess", "", false},
-		// t3bridge has no PreStart consumer in v0.15.1 — Stage 1 only.
-		{"t3bridge ineligible (no PreStart execution)", "t3bridge", "", false},
+		// t3bridge: kit-bxw/kit-dgm wired runT3BridgePreStart in
+		// internal/runtime/t3bridge/provider.go so Stage 2 PreStart
+		// commands now execute host-side before envelope dispatch.
+		{"t3bridge eligible (kit-bxw PreStart wired)", "t3bridge", "", true},
 		{"k8s ineligible", "k8s", "", false},
 		{"acp city ineligible", "acp", "", false},
 		{"hybrid ineligible", "hybrid", "", false},
 		{"exec prefix ineligible", "exec:./run.sh", "", false},
 		{"fake ineligible", "fake", "", false},
 		{"tmux + acp agent → ineligible", "tmux", "acp", false},
+		{"t3bridge + acp agent → ineligible", "t3bridge", "acp", false},
 	}
 	for _, c := range cases {
 		c := c

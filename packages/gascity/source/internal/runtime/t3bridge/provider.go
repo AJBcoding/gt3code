@@ -1925,8 +1925,15 @@ func (p *Provider) ListRunning(prefix string) ([]string, error) {
 // commands silently disappeared — exactly the "claims eligibility but drops
 // PreStart" pathology the comment on isStage2EligibleSession warns about.
 //
+// Call ordering inside Provider.Start matters: this MUST run AFTER any
+// worktree creation in the hasWorktree branch (which rewrites cfg.WorkDir
+// to the worktree path), and the call site MUST route failures through the
+// fail() closure so an orphaned worktree gets removed via rpcRemoveWorktree.
+// Running before worktree creation would target the original workdir; the
+// agent then starts in the new worktree with no .mcp.json present.
+//
 // With this runner in place, t3bridge can be added to the
-// isStage2EligibleSession allowlist (kit-bxw).
+// isStage2EligibleSession allowlist (kit-bxw / kit-dgm).
 func runT3BridgePreStart(ctx context.Context, cfg runtime.Config) error {
 	if len(cfg.PreStart) == 0 {
 		return nil
@@ -1958,10 +1965,6 @@ func runT3BridgePreStart(ctx context.Context, cfg runtime.Config) error {
 
 func (p *Provider) Start(ctx context.Context, name string, cfg runtime.Config) error {
 	fmt.Fprintf(os.Stderr, "t3bridge: Start(%s) called, wsURL=%s\n", name, resolveWsURL())
-
-	if err := runT3BridgePreStart(ctx, cfg); err != nil {
-		return softenBridgeStartupError(fmt.Errorf("t3bridge: pre_start: %w", err))
-	}
 
 	var envelope StartupEnvelope
 	hasWorktree := false
@@ -2057,6 +2060,14 @@ func (p *Provider) Start(ctx context.Context, name string, cfg runtime.Config) e
 			}
 			cfg.Env["GC_STARTUP_ENVELOPE"] = string(updated)
 		}
+	}
+
+	// Stage 2 PreStart execution must run AFTER any worktree creation, so the
+	// PreStart commands target the final cfg.WorkDir (rewritten to the worktree
+	// path at line ~1995). Failure routes through fail() so an orphaned
+	// worktree gets cleaned via rpcRemoveWorktree — see kit-dgm "sharp edge".
+	if err := runT3BridgePreStart(ctx, cfg); err != nil {
+		return fail(fmt.Errorf("t3bridge: pre_start: %w", err))
 	}
 
 	envelopeJSON, err := json.Marshal(envelope)
