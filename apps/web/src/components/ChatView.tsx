@@ -40,6 +40,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useShallow } from "zustand/react/shallow";
 import { useGitStatus } from "~/lib/gitStatusState";
 import { useColumnContext } from "./columnContext";
+import { useColumnsStore } from "../columnsStateStore";
 import { usePrimaryEnvironmentId } from "../environments/primary";
 import { readEnvironmentApi } from "../environmentApi";
 import { isElectron } from "../env";
@@ -2486,6 +2487,16 @@ export default function ChatView(props: ChatViewProps) {
       if (!activeThreadId || useCommandPaletteStore.getState().open || event.defaultPrevented) {
         return;
       }
+      // In columns mode, each mounted ChatView registers its own window-level
+      // listener. Without this gate, a single keystroke fires N handlers,
+      // each potentially mutating its own column's terminal. Only the
+      // focused column should respond.
+      if (columnContext) {
+        const focusedColumnId = useColumnsStore.getState().focusedColumnId;
+        if (focusedColumnId !== columnContext.columnId) {
+          return;
+        }
+      }
       const shortcutContext = {
         terminalFocus: isTerminalFocused(),
         terminalOpen: Boolean(terminalState.terminalOpen),
@@ -2562,6 +2573,7 @@ export default function ChatView(props: ChatViewProps) {
     terminalState.activeTerminalId,
     activeThreadId,
     closeTerminal,
+    columnContext,
     createNewTerminal,
     setTerminalOpen,
     runProjectScript,
