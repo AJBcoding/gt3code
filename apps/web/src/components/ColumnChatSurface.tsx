@@ -10,7 +10,7 @@
  *  M-col-1b — column-aware action callbacks (rebindToThread, openDiff,
  *             closeDiff) so ChatView stays in /columns
  */
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import ChatView from "./ChatView";
 import { ColumnHeader } from "./ColumnHeader";
@@ -25,6 +25,7 @@ import {
   useColumnsStore,
   type ColumnId,
 } from "../columnsStateStore";
+import { restartColumnCrew } from "../columnsRestart";
 import { useStore, type AppState } from "../store";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
@@ -258,6 +259,9 @@ function ColumnRecapLine({
   const selector = useMemo(() => makeRecapSummarySelector(envId, threadId), [envId, threadId]);
   const summary = useStore(selector);
   const unbindColumn = useColumnsStore((state) => state.unbindColumn);
+  const [restartState, setRestartState] = useState<
+    "idle" | "running" | { error: string }
+  >("idle");
 
   if (!summary) return null;
   const activity = describeActivity({
@@ -265,13 +269,29 @@ function ColumnRecapLine({
     sessionStatus: summary.sessionStatus,
   });
 
-  // M-col-5: when the crew has ended/errored, surface a restart action
-  // inline. v1 just unbinds the column so the user can pick a fresh
-  // thread via the header picker — the existing transcript stays
-  // readable since ChatView remains mounted until the user navigates
-  // (rebind triggers re-mount). Clone-original-prompt restart is
-  // deferred to a follow-up bead.
+  // M-col-5: when the crew has ended/errored, surface a restart action.
+  // Clone-original-prompt restart (rev-7r8.1): reads the source thread's
+  // first user message, spawns a new crew in the same project, rebinds
+  // the column. On failure, fall back to unbinding so the user can pick
+  // a fresh thread from the header picker.
   const showRestart = activity.ended;
+  const restartRunning = restartState === "running";
+  const restartErrored = typeof restartState === "object";
+
+  const onClickRestart = async () => {
+    setRestartState("running");
+    const result = await restartColumnCrew({
+      columnId,
+      sourceEnvId: envId,
+      sourceThreadId: threadId,
+    });
+    if (result.ok) {
+      // Column is now rebound; recap line will re-render with the new thread.
+      setRestartState("idle");
+      return;
+    }
+    setRestartState({ error: result.error });
+  };
 
   return (
     <div
@@ -287,16 +307,32 @@ function ColumnRecapLine({
       ) : null}
       <span className="truncate flex-1">
         {summary.title} · {activity.label}
+        {restartErrored ? (
+          <span className="ml-2 text-destructive">· restart failed: {(restartState as { error: string }).error}</span>
+        ) : null}
       </span>
       {showRestart ? (
-        <button
-          type="button"
-          onClick={() => unbindColumn(columnId)}
-          className="not-italic rounded border border-border bg-background px-2 py-0.5 text-[10px] uppercase tracking-wide hover:bg-muted"
-          title="Pick a new thread for this column (clone-prompt restart is a follow-up)"
-        >
-          Restart
-        </button>
+        <>
+          <button
+            type="button"
+            disabled={restartRunning}
+            onClick={onClickRestart}
+            className="not-italic rounded border border-border bg-background px-2 py-0.5 text-[10px] uppercase tracking-wide hover:bg-muted disabled:opacity-50"
+            title="Spawn a new crew with the same first prompt"
+          >
+            {restartRunning ? "Restarting…" : "Restart"}
+          </button>
+          {restartErrored ? (
+            <button
+              type="button"
+              onClick={() => unbindColumn(columnId)}
+              className="not-italic rounded border border-border bg-background px-2 py-0.5 text-[10px] uppercase tracking-wide hover:bg-muted"
+              title="Unbind this column to pick a different thread"
+            >
+              Pick new
+            </button>
+          ) : null}
+        </>
       ) : null}
     </div>
   );

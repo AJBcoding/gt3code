@@ -157,6 +157,7 @@ import {
   SidebarTrigger,
 } from "./ui/sidebar";
 import { useThreadSelectionStore } from "../threadSelectionStore";
+import { MAX_COLUMNS, useColumnsStore } from "../columnsStateStore";
 import { useCommandPaletteStore } from "../commandPaletteStore";
 import {
   getSidebarThreadIdsToPrewarm,
@@ -1948,6 +1949,7 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
       const clicked = await api.contextMenu.show(
         [
           { id: "mark-unread", label: `Mark unread (${count})` },
+          { id: "send-to-columns", label: `Send to columns (${Math.min(count, MAX_COLUMNS)})` },
           { id: "delete", label: `Delete (${count})`, destructive: true },
         ],
         position,
@@ -1959,6 +1961,34 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
           markThreadUnread(threadKey, thread?.latestTurn?.completedAt);
         }
         clearSelection();
+        return;
+      }
+
+      if (clicked === "send-to-columns") {
+        // Append up to MAX_COLUMNS threads as new columns. Selection order
+        // is the natural iteration order of the underlying set; users
+        // can reorder once they're in the columns workspace.
+        const columnsStore = useColumnsStore.getState();
+        const cap = Math.min(threadKeys.length, MAX_COLUMNS - columnsStore.columns.length);
+        if (cap <= 0) {
+          toastManager.add({
+            type: "error",
+            title: "Columns full",
+            description: `Workspace already has ${MAX_COLUMNS} columns.`,
+          });
+          return;
+        }
+        for (let i = 0; i < cap; i++) {
+          const key = threadKeys[i];
+          if (!key) continue;
+          const thread = sidebarThreadByKeyRef.current.get(key);
+          if (!thread) continue;
+          columnsStore.addColumn({
+            threadRef: { environmentId: thread.environmentId, threadId: thread.id },
+          });
+        }
+        clearSelection();
+        void router.navigate({ to: "/columns" });
         return;
       }
 
@@ -2248,12 +2278,21 @@ const SidebarProjectItem = memo(function SidebarProjectItem(props: SidebarProjec
         [
           { id: "rename", label: "Rename thread" },
           { id: "mark-unread", label: "Mark unread" },
+          { id: "send-to-columns", label: "Send to columns" },
           { id: "copy-path", label: "Copy Path" },
           { id: "copy-thread-id", label: "Copy Thread ID" },
           { id: "delete", label: "Delete", destructive: true },
         ],
         position,
       );
+
+      if (clicked === "send-to-columns") {
+        useColumnsStore.getState().addColumn({
+          threadRef: { environmentId: thread.environmentId, threadId: thread.id },
+        });
+        void router.navigate({ to: "/columns" });
+        return;
+      }
 
       if (clicked === "rename") {
         setRenamingThreadKey(threadKey);

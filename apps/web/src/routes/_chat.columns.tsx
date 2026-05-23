@@ -58,28 +58,57 @@ function ColumnsRouteView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // M-col-4: Cmd/Ctrl + 1..5 focuses the column at that index. Other
-  // shortcuts (Cmd+Enter to send to focused column, Tab cycling) are
-  // deferred follow-ups. Cmd+Enter likely already works via ChatView's
-  // existing handler combined with M-col-1c's focused-column gate.
+  // M-col-4: Cmd/Ctrl + 1..5 focuses the column at that index. Tab /
+  // Shift+Tab cycles when no input is focused (so we don't steal Tab
+  // from textareas / form fields). Cmd+Enter routing to the focused
+  // column already works because ChatView's keydown handler is gated
+  // on column focus (M-col-1c).
   useEffect(() => {
-    const handler = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
-      const digit = parseInt(event.key, 10);
-      if (!Number.isInteger(digit) || digit < 1 || digit > 9) return;
-      const target = columns[digit - 1];
-      if (!target) return;
-      event.preventDefault();
-      event.stopPropagation();
-      setFocusedColumn(target.columnId);
-      // Move DOM focus into the column so screen readers + composer
-      // keystrokes route to the right ChatView.
-      const el = document.querySelector(`[data-column-id="${target.columnId}"]`);
+    const focusColumn = (columnId: ColumnSlot["columnId"]) => {
+      setFocusedColumn(columnId);
+      const el = document.querySelector(`[data-column-id="${columnId}"]`);
       if (el instanceof HTMLElement) {
         const focusTarget =
           (el.querySelector("textarea, input, [contenteditable='true']") as HTMLElement | null) ??
           el;
         focusTarget.focus();
+      }
+    };
+
+    const isEditableTarget = () => {
+      const active = document.activeElement;
+      if (!(active instanceof HTMLElement)) return false;
+      if (active.isContentEditable) return true;
+      const tag = active.tagName;
+      return tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT";
+    };
+
+    const handler = (event: KeyboardEvent) => {
+      // Cmd/Ctrl + 1..5
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) {
+        const digit = parseInt(event.key, 10);
+        if (Number.isInteger(digit) && digit >= 1 && digit <= 9) {
+          const target = columns[digit - 1];
+          if (target) {
+            event.preventDefault();
+            event.stopPropagation();
+            focusColumn(target.columnId);
+          }
+          return;
+        }
+      }
+
+      // Tab / Shift+Tab — cycle columns only when no editable field has focus
+      if (event.key === "Tab" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        if (isEditableTarget() || columns.length === 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const focusedId = useColumnsStore.getState().focusedColumnId;
+        const currentIdx = focusedId ? columns.findIndex((c) => c.columnId === focusedId) : -1;
+        const dir = event.shiftKey ? -1 : 1;
+        const nextIdx = (currentIdx + dir + columns.length) % columns.length;
+        const next = columns[nextIdx];
+        if (next) focusColumn(next.columnId);
       }
     };
     window.addEventListener("keydown", handler, true);
