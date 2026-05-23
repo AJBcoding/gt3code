@@ -22,5 +22,10 @@ source = "packs/jj"
 [defaults.rig.imports.gastown-beads-lite]
 source = "packs/gastown-beads-lite-pack"
 
+# gastown-extras needs the rig-default too so its rig-scoped agents
+# (crew + convoymaster) materialize under test-rig.
+[defaults.rig.imports.gastown-extras]
+source = "packs/gastown-extras"
+
 [defaults.rig.imports.jj]
 source = "packs/jj"

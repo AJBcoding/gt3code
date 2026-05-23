@@ -26,3 +26,46 @@ mode = "always"
 template = "boot"
 scope = "city"
 mode = "always"
+
+# Rig-scoped agents from the user's customized gastown pack:
+# - crew: worker pool that picks up convoy-assigned work, runs in a git
+#   worktree (pre_start uses assets/scripts/worktree-setup.sh).
+# - convoymaster: rig-level coordinator that captures, shapes, and dispatches
+#   work as convoys. On-demand only.
+# Both have per-agent work_dirs and pre_start (crew). With kit-bxw landed in
+# the running gc binary, Stage 2 PreStart-delivered MCP works under t3bridge,
+# so these can use their upstream work_dirs without the strip workaround.
+
+[[named_session]]
+template = "crew"
+scope = "rig"
+mode = "always"
+
+[[named_session]]
+template = "convoymaster"
+scope = "rig"
+mode = "on_demand"
+
+# HQ stack — city-scoped mirrors of the rig roles. Operate on workspace-level
+# (HQ) state rather than per-rig code. hq-polecat is a pool that handles
+# workspace-level work beads; hq-refinery merges hq-polecat output; hq-witness
+# patrols the HQ workspace pool. Both hq-refinery and hq-witness switched from
+# upstream provider="kimi-for-coding" (not defined in this city) to "codex".
+# pre_start scripts reference {{.CityRoot}}/../../../.. — a path that resolves
+# to ~/t3/packages in this layout, not a real HQ root. Live HQ usage will need
+# either a real HQ workspace mounted there or the pre_start retargeted.
+
+[[named_session]]
+template = "hq-polecat"
+scope = "city"
+mode = "on_demand"
+
+[[named_session]]
+template = "hq-refinery"
+scope = "city"
+mode = "always"
+
+[[named_session]]
+template = "hq-witness"
+scope = "city"
+mode = "always"

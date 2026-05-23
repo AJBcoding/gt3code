@@ -1,0 +1,8 @@
+scope = "city"
+provider = "codex"
+option_defaults = { model = "gpt-5.5" }
+wake_mode = "fresh"
+work_dir = ".gc/agents/hq-witness"
+nudge = "Run 'gc prime' to check workspace worker status and begin HQ witness patrol."
+idle_timeout = "1h"
+max_active_sessions = 1

@@ -30,4 +30,4 @@ skip = [
 name = "test-rig"
 prefix = "tr"
 default_sling_target = "test-rig/gastown-beads-lite.polecat"
-includes = ["packs/gastown-beads-lite-pack", "packs/jj"]
+includes = ["packs/gastown-beads-lite-pack", "packs/gastown-extras", "packs/jj"]
