@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as PerfColumnsRouteImport } from './routes/perf-columns'
 import { Route as PairRouteImport } from './routes/pair'
 import { Route as ChatRouteImport } from './routes/_chat'
 import { Route as ChatIndexRouteImport } from './routes/_chat.index'
@@ -27,6 +28,11 @@ import { Route as ChatEnvironmentIdThreadIdRouteImport } from './routes/_chat.$e
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PerfColumnsRoute = PerfColumnsRouteImport.update({
+  id: '/perf-columns',
+  path: '/perf-columns',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PairRoute = PairRouteImport.update({
@@ -98,6 +104,7 @@ const ChatEnvironmentIdThreadIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof ChatIndexRoute
   '/pair': typeof PairRoute
+  '/perf-columns': typeof PerfColumnsRoute
   '/settings': typeof SettingsRouteWithChildren
   '/columns': typeof ChatColumnsRoute
   '/settings/archived': typeof SettingsArchivedRoute
@@ -112,6 +119,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/pair': typeof PairRoute
+  '/perf-columns': typeof PerfColumnsRoute
   '/settings': typeof SettingsRouteWithChildren
   '/columns': typeof ChatColumnsRoute
   '/settings/archived': typeof SettingsArchivedRoute
@@ -129,6 +137,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_chat': typeof ChatRouteWithChildren
   '/pair': typeof PairRoute
+  '/perf-columns': typeof PerfColumnsRoute
   '/settings': typeof SettingsRouteWithChildren
   '/_chat/columns': typeof ChatColumnsRoute
   '/settings/archived': typeof SettingsArchivedRoute
@@ -147,6 +156,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/pair'
+    | '/perf-columns'
     | '/settings'
     | '/columns'
     | '/settings/archived'
@@ -161,6 +171,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/pair'
+    | '/perf-columns'
     | '/settings'
     | '/columns'
     | '/settings/archived'
@@ -177,6 +188,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_chat'
     | '/pair'
+    | '/perf-columns'
     | '/settings'
     | '/_chat/columns'
     | '/settings/archived'
@@ -194,6 +206,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   ChatRoute: typeof ChatRouteWithChildren
   PairRoute: typeof PairRoute
+  PerfColumnsRoute: typeof PerfColumnsRoute
   SettingsRoute: typeof SettingsRouteWithChildren
 }
 
@@ -204,6 +217,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/perf-columns': {
+      id: '/perf-columns'
+      path: '/perf-columns'
+      fullPath: '/perf-columns'
+      preLoaderRoute: typeof PerfColumnsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pair': {
@@ -343,6 +363,7 @@ const SettingsRouteWithChildren = SettingsRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   ChatRoute: ChatRouteWithChildren,
   PairRoute: PairRoute,
+  PerfColumnsRoute: PerfColumnsRoute,
   SettingsRoute: SettingsRouteWithChildren,
 }
 export const routeTree = rootRouteImport
