@@ -13,6 +13,7 @@
 import { useCallback, useMemo } from "react";
 
 import ChatView from "./ChatView";
+import { ColumnHeader } from "./ColumnHeader";
 import {
   ColumnContextProvider,
   type ColumnContextValue,
@@ -87,6 +88,7 @@ export function ColumnChatSurface({ columnId }: { columnId: ColumnId }) {
           } as React.CSSProperties
         }
       >
+        <ColumnHeader columnId={columnId} accentColor={accentColor} />
         {column.threadRef ? (
           <ChatView
             environmentId={column.threadRef.environmentId}

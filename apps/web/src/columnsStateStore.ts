@@ -1,14 +1,17 @@
 /**
- * Zustand store for the multi-column workspace layout (Project 3, M-col-1).
+ * Zustand store for the multi-column workspace (Project 3).
  *
- * Each "column" is a slot in the columns view that's bound to a Gas City
- * crew (server thread). The store tracks the ordered list of columns, which
- * thread each column is currently bound to, an assigned color, and which
- * column has focus for keyboard / highlight purposes.
+ * Each "column" is a slot in the columns view bound to a Gas City crew
+ * (server thread). Tracks ordered columns, their thread bindings + color,
+ * which column is focused, and per-column diff request state. Layout +
+ * focus persist to localStorage so the workspace survives reloads.
  *
- * Layout persistence is out of scope for M-col-1 — see M-col-2 (rev-8j5).
+ *  M-col-1  — initial slice (columns, focus)
+ *  M-col-1b — per-column diff state + intent callbacks (via ColumnContext)
+ *  M-col-2  — addColumn / removeColumn + persistence
  */
 import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
 
 import type { EnvironmentId, ThreadId, TurnId } from "@t3tools/contracts";
 
@@ -48,7 +51,14 @@ export interface ColumnsStore extends ColumnsState {
     columnId: ColumnId,
     diff: { turnId?: TurnId | null; filePath?: string | null } | null,
   ) => void;
+  /** Append a new column to the layout. Returns the new column id. */
+  addColumn: (input?: { threadRef?: ColumnThreadRef | null }) => ColumnId;
+  /** Remove a column from the layout. Focus shifts to a neighbor if needed. */
+  removeColumn: (columnId: ColumnId) => void;
 }
+
+export const MAX_COLUMNS = 5;
+export const COLUMN_PALETTE_SIZE = 5;
 
 let columnIdSeed = 0;
 export function makeColumnId(): ColumnId {
@@ -75,49 +85,104 @@ const INITIAL_STATE: ColumnsState = {
 
 const CLOSED_DIFF: ColumnDiffState = { open: false, turnId: null, filePath: null };
 
-export const useColumnsStore = create<ColumnsStore>((set) => ({
-  ...INITIAL_STATE,
+function pickNextColorIndex(columns: readonly ColumnSlot[]): number {
+  const used = new Set(columns.map((c) => c.colorIndex));
+  for (let i = 0; i < COLUMN_PALETTE_SIZE; i++) {
+    if (!used.has(i)) return i;
+  }
+  return columns.length % COLUMN_PALETTE_SIZE;
+}
 
-  setLayout: (columns) =>
-    set((state) => ({
-      columns,
-      focusedColumnId:
-        state.focusedColumnId && columns.some((c) => c.columnId === state.focusedColumnId)
-          ? state.focusedColumnId
-          : (columns[0]?.columnId ?? null),
-    })),
+export const useColumnsStore = create<ColumnsStore>()(
+  persist(
+    (set, get) => ({
+      ...INITIAL_STATE,
 
-  setFocusedColumn: (columnId) => set({ focusedColumnId: columnId }),
+      setLayout: (columns) =>
+        set((state) => ({
+          columns,
+          focusedColumnId:
+            state.focusedColumnId && columns.some((c) => c.columnId === state.focusedColumnId)
+              ? state.focusedColumnId
+              : (columns[0]?.columnId ?? null),
+        })),
 
-  bindColumn: (columnId, threadRef) =>
-    set((state) => ({
-      columns: state.columns.map((c) =>
-        c.columnId === columnId ? { ...c, threadRef } : c,
-      ),
-    })),
+      setFocusedColumn: (columnId) => set({ focusedColumnId: columnId }),
 
-  unbindColumn: (columnId) =>
-    set((state) => ({
-      columns: state.columns.map((c) =>
-        c.columnId === columnId ? { ...c, threadRef: null } : c,
-      ),
-    })),
+      bindColumn: (columnId, threadRef) =>
+        set((state) => ({
+          columns: state.columns.map((c) =>
+            c.columnId === columnId ? { ...c, threadRef } : c,
+          ),
+        })),
 
-  setColumnDiff: (columnId, diff) =>
-    set((state) => {
-      const next = { ...state.diffStateByColumnId };
-      if (diff === null) {
-        next[columnId] = CLOSED_DIFF;
-      } else {
-        next[columnId] = {
-          open: true,
-          turnId: diff.turnId ?? null,
-          filePath: diff.filePath ?? null,
-        };
-      }
-      return { diffStateByColumnId: next };
+      unbindColumn: (columnId) =>
+        set((state) => ({
+          columns: state.columns.map((c) =>
+            c.columnId === columnId ? { ...c, threadRef: null } : c,
+          ),
+        })),
+
+      setColumnDiff: (columnId, diff) =>
+        set((state) => {
+          const next = { ...state.diffStateByColumnId };
+          if (diff === null) {
+            next[columnId] = CLOSED_DIFF;
+          } else {
+            next[columnId] = {
+              open: true,
+              turnId: diff.turnId ?? null,
+              filePath: diff.filePath ?? null,
+            };
+          }
+          return { diffStateByColumnId: next };
+        }),
+
+      addColumn: (input) => {
+        const current = get().columns;
+        if (current.length >= MAX_COLUMNS) {
+          return current[current.length - 1]!.columnId;
+        }
+        const colorIndex = pickNextColorIndex(current);
+        const slot = makeColumnSlot({
+          threadRef: input?.threadRef ?? null,
+          colorIndex,
+        });
+        set({
+          columns: [...current, slot],
+          focusedColumnId: get().focusedColumnId ?? slot.columnId,
+        });
+        return slot.columnId;
+      },
+
+      removeColumn: (columnId) =>
+        set((state) => {
+          const idx = state.columns.findIndex((c) => c.columnId === columnId);
+          if (idx < 0) return state;
+          const next = state.columns.filter((c) => c.columnId !== columnId);
+          const nextFocused =
+            state.focusedColumnId === columnId
+              ? (next[idx]?.columnId ?? next[idx - 1]?.columnId ?? null)
+              : state.focusedColumnId;
+          const { [columnId]: _removed, ...restDiff } = state.diffStateByColumnId;
+          return {
+            columns: next,
+            focusedColumnId: nextFocused,
+            diffStateByColumnId: restDiff,
+          };
+        }),
     }),
-}));
+    {
+      name: "t3code:columns:v1",
+      storage: createJSONStorage(() => localStorage),
+      // Don't persist diff state (ephemeral per-session).
+      partialize: (state) => ({
+        columns: state.columns,
+        focusedColumnId: state.focusedColumnId,
+      }),
+    },
+  ),
+);
 
 /** Selector: get a column by id. */
 export function selectColumnById(
