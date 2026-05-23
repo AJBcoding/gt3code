@@ -1,0 +1,8 @@
+scope = "rig"
+# See lander/agent.toml for provider + work_dir rationale.
+provider = "codex"
+option_defaults = { model = "gpt-5.5" }
+wake_mode = "fresh"
+nudge = "Run gc prime, inspect JJ workspace health, and repair stuck workflow state."
+idle_timeout = "1h"
+max_active_sessions = 1

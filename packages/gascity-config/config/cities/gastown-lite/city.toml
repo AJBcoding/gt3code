@@ -1,0 +1,33 @@
+[workspace]
+
+[beads]
+provider = "exec:/Users/anthonybyrnes/t3/packages/gascity-config/config/cities/gastown-lite/packs/gastown-beads-lite-pack/assets/scripts/gc-beads-lite.sh"
+
+[session]
+provider = "t3bridge"
+
+[orders]
+skip = [
+  "cross-rig-deps",
+  "dolt-gc-nudge",
+  "dolt-health",
+  "dolt-remotes-patrol",
+  "gate-sweep",
+  "mol-dog-backup",
+  "mol-dog-compactor",
+  "mol-dog-doctor",
+  "mol-dog-jsonl",
+  "mol-dog-phantom-db",
+  "mol-dog-reaper",
+  "mol-dog-stale-db",
+  "orphan-sweep",
+  "prune-branches",
+  "spawn-storm-detect",
+  "wisp-compact",
+]
+
+[[rigs]]
+name = "test-rig"
+prefix = "tr"
+default_sling_target = "test-rig/gastown-beads-lite.polecat"
+includes = ["packs/gastown-beads-lite-pack", "packs/jj"]

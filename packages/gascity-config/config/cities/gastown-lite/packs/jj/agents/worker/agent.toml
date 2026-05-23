@@ -1,0 +1,14 @@
+scope = "rig"
+provider = "codex"
+option_defaults = { model = "gpt-5.5" }
+wake_mode = "fresh"
+is_pool = true
+# work_dir omitted: Stage 2 t3bridge MCP gate (kit-bxw). NOTE: this WILL cause
+# concurrent workers to share the rig root — the JJ workflow normally relies on
+# per-worker workdirs (.gc/jj/agents/{{.Rig}}/workers/{{.AgentBase}}). Until
+# kit-bxw lands, max_active_sessions should be 1 to avoid worker collisions.
+nudge = "Run gc hook; claim one routed work bead, create a JJ workspace, and submit the change."
+default_sling_formula = "mol-jj-worker-work"
+idle_timeout = "2h"
+min_active_sessions = 1
+max_active_sessions = 1

@@ -1,0 +1,26 @@
+[pack]
+name = "gc"
+schema = 2
+
+[imports.gastown-beads-lite]
+source = "packs/gastown-beads-lite-pack"
+
+[imports.gastown-extras]
+source = "packs/gastown-extras"
+
+[imports.flywheel]
+source = "packs/flywheel/all"
+
+# JJ pack needs to be imported at city level (in addition to rig-default below)
+# so its skills/ and template-fragments/ get registered — rig-default-only
+# imports seem to load agents but skip skill/template registration. JJ's
+# [[named_session]] entries are all scope="rig", so the city-level import
+# adds nothing at the city level beyond registering the artifacts.
+[imports.jj]
+source = "packs/jj"
+
+[defaults.rig.imports.gastown-beads-lite]
+source = "packs/gastown-beads-lite-pack"
+
+[defaults.rig.imports.jj]
+source = "packs/jj"

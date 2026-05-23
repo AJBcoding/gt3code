@@ -1,0 +1,11 @@
+scope = "city"
+wake_mode = "fresh"
+# work_dir intentionally omitted: under t3bridge session provider, per-agent
+# workdirs trigger Stage 2 PreStart MCP delivery, which the running gc binary
+# (built at 1c2cbd5d) only allowlists for tmux/""; t3bridge agents with their
+# own workdir get "effective MCP cannot be delivered" and the supervisor skips
+# them in buildDesiredState. Falling back to the city root lets deacon get
+# Stage 1 MCP delivery (the city's .mcp.json) — same path mayor uses.
+nudge = "Run 'gc prime' to check patrol status and begin heartbeat cycle."
+idle_timeout = "1h"
+max_active_sessions = 1

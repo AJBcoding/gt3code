@@ -1,0 +1,6 @@
+scope = "city"
+wake_mode = "fresh"
+# work_dir intentionally omitted; see deacon/agent.toml for full reasoning.
+# Short version: per-agent workdir under t3bridge triggers a Stage 2 MCP
+# delivery path that the current gc binary doesn't allowlist.
+max_active_sessions = 1

@@ -1,0 +1,13 @@
+scope = "rig"
+# Original gastown pack uses kimi-for-coding; gastown-lite doesn't have that
+# provider defined, so use codex (same as the worker/planner peers).
+provider = "codex"
+option_defaults = { model = "gpt-5.5" }
+wake_mode = "fresh"
+# work_dir intentionally omitted: Stage 2 t3bridge MCP gate (kit-bxw) skips
+# per-workdir agents until the gc binary gets the allowlist + desktop-side
+# PreStart confirmation. Falls back to rig root, matching how planner/lander
+# coordinate at the rig level anyway.
+nudge = "Run gc prime, inspect submitted JJ changes, and land ready work serially."
+idle_timeout = "2h"
+max_active_sessions = 1

@@ -1,0 +1,28 @@
+# gastown-extras — non-overlapping additions to gastown-beads-lite-pack.
+#
+# Adds the deacon (city patrol) and boot (deacon watchdog) agents from the
+# upstream gascity examples/gastown pack, plus their formulas and the
+# digest-generate order. Does NOT redeclare mayor/polecat/refinery/witness —
+# those are already provided by gastown-beads-lite-pack.
+#
+# Dolt-specific bits removed:
+#   - mol-deacon-patrol's `dolt-health` step (system-health rewired to depend
+#     on utility-agent-health)
+#   - pack-level [global].session_live tmux scripts (no-op under t3bridge,
+#     intentionally dropped to keep the pack provider-agnostic)
+#
+# Imports no maintenance pack; the dog patch comes from gastown-beads-lite-pack.
+
+[pack]
+name = "gastown-extras"
+schema = 2
+
+[[named_session]]
+template = "deacon"
+scope = "city"
+mode = "always"
+
+[[named_session]]
+template = "boot"
+scope = "city"
+mode = "always"
