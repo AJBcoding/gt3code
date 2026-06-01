@@ -257,6 +257,7 @@ const runProjectMutation = Effect.fn("runProjectMutation")(function* (
       command: ProjectCliDispatchCommand,
     ) => Effect.Effect<void, Error, FileSystem.FileSystem | HttpClient.HttpClient | Path.Path>;
     readonly mode: ProjectCommandExecutionMode;
+    readonly serverConfig: ServerConfigShape;
   }) => Effect.Effect<
     string,
     Error,
@@ -280,6 +281,7 @@ const runProjectMutation = Effect.fn("runProjectMutation")(function* (
             dispatch: (command) =>
               dispatchLiveOrchestrationCommand(liveMode.value.origin, token, command),
             mode: "live",
+            serverConfig: config,
           });
           yield* Console.log(output);
         }),
@@ -298,6 +300,7 @@ const runProjectMutation = Effect.fn("runProjectMutation")(function* (
         snapshot,
         dispatch: (command) => orchestrationEngine.dispatch(command),
         mode: "offline",
+        serverConfig: config,
       });
       yield* Console.log(output);
     }).pipe(Effect.provide(offlineRuntimeLayer));
@@ -326,11 +329,13 @@ const projectAddCommand = Command.make("add", {
       Effect.fn("projectAddMutation")(function* ({
         snapshot,
         dispatch,
+        serverConfig,
       }: {
         readonly snapshot: OrchestrationReadModel;
         readonly dispatch: (
           command: ProjectCliDispatchCommand,
         ) => Effect.Effect<void, Error, FileSystem.FileSystem | HttpClient.HttpClient | Path.Path>;
+        readonly serverConfig: ServerConfigShape;
       }) {
         const workspaceRoot = yield* normalizeWorkspaceRootForProjectCommand(flags.workspaceRoot);
         const existingProject = snapshot.projects.find(
@@ -350,7 +355,7 @@ const projectAddCommand = Command.make("add", {
           projectId,
           title,
           workspaceRoot,
-          defaultModelSelection: getAutoBootstrapDefaultModelSelection(),
+          defaultModelSelection: getAutoBootstrapDefaultModelSelection(serverConfig),
           createdAt: DateTime.formatIso(yield* DateTime.now),
         });
         return `Added project ${projectId} (${title}) at ${workspaceRoot}.`;

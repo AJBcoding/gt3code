@@ -1,5 +1,11 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { DEFAULT_MODEL, ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import {
+  DEFAULT_MODEL,
+  ProjectId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ThreadId,
+} from "@t3tools/contracts";
 import { assert, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -26,11 +32,43 @@ import {
   ServerRuntimeStartupError,
 } from "./serverRuntimeStartup.ts";
 
-it("uses the canonical Codex default for auto-bootstrapped model selection", () => {
-  assert.deepStrictEqual(getAutoBootstrapDefaultModelSelection(), {
-    instanceId: ProviderInstanceId.make("codex"),
-    model: DEFAULT_MODEL,
-  });
+it("falls back to the canonical Codex default when no auto-bootstrap override is set", () => {
+  assert.deepStrictEqual(
+    getAutoBootstrapDefaultModelSelection({
+      autoBootstrapDefaultProvider: undefined,
+      autoBootstrapDefaultModel: undefined,
+    }),
+    {
+      instanceId: ProviderInstanceId.make("codex"),
+      model: DEFAULT_MODEL,
+    },
+  );
+});
+
+it("uses the configured provider's default model when only the provider is set", () => {
+  assert.deepStrictEqual(
+    getAutoBootstrapDefaultModelSelection({
+      autoBootstrapDefaultProvider: ProviderDriverKind.make("claudeAgent"),
+      autoBootstrapDefaultModel: undefined,
+    }),
+    {
+      instanceId: ProviderInstanceId.make("claudeAgent"),
+      model: "claude-sonnet-4-6",
+    },
+  );
+});
+
+it("uses the explicit model string when both provider and model are set", () => {
+  assert.deepStrictEqual(
+    getAutoBootstrapDefaultModelSelection({
+      autoBootstrapDefaultProvider: ProviderDriverKind.make("claudeAgent"),
+      autoBootstrapDefaultModel: "claude-opus-4-7",
+    }),
+    {
+      instanceId: ProviderInstanceId.make("claudeAgent"),
+      model: "claude-opus-4-7",
+    },
+  );
 });
 
 it.effect("enqueueCommand waits for readiness and then drains queued work", () =>
@@ -176,7 +214,10 @@ it.effect("resolveAutoBootstrapWelcomeTargets returns existing project and threa
               id: bootstrapProjectId,
               title: "Startup Project",
               workspaceRoot: "/tmp/startup-project",
-              defaultModelSelection: getAutoBootstrapDefaultModelSelection(),
+              defaultModelSelection: getAutoBootstrapDefaultModelSelection({
+                autoBootstrapDefaultProvider: undefined,
+                autoBootstrapDefaultModel: undefined,
+              }),
               scripts: [],
               createdAt: "2026-01-01T00:00:00.000Z",
               updatedAt: "2026-01-01T00:00:00.000Z",

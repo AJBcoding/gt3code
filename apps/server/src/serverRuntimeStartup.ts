@@ -1,9 +1,12 @@
 import {
   CommandId,
   DEFAULT_MODEL,
+  DEFAULT_MODEL_BY_PROVIDER,
   DEFAULT_PROVIDER_INTERACTION_MODE,
+  defaultInstanceIdForDriver,
   type ModelSelection,
   ProjectId,
+  ProviderDriverKind,
   ProviderInstanceId,
   ThreadId,
 } from "@t3tools/contracts";
@@ -23,7 +26,7 @@ import {
   Console,
 } from "effect";
 
-import { ServerConfig } from "./config.ts";
+import { ServerConfig, type ServerConfigShape } from "./config.ts";
 import { Keybindings } from "./keybindings.ts";
 import * as ExternalLauncher from "./process/externalLauncher.ts";
 import { OrchestrationEngineService } from "./orchestration/Services/OrchestrationEngine.ts";
@@ -183,10 +186,21 @@ export const launchStartupHeartbeat = recordStartupHeartbeat.pipe(
   Effect.asVoid,
 );
 
-export const getAutoBootstrapDefaultModelSelection = (): ModelSelection => ({
-  instanceId: ProviderInstanceId.make("codex"),
-  model: DEFAULT_MODEL,
-});
+export const getAutoBootstrapDefaultModelSelection = (
+  config: Pick<
+    ServerConfigShape,
+    "autoBootstrapDefaultProvider" | "autoBootstrapDefaultModel"
+  >,
+): ModelSelection => {
+  const driver = config.autoBootstrapDefaultProvider ?? ProviderDriverKind.make("codex");
+  return {
+    instanceId: defaultInstanceIdForDriver(driver),
+    model:
+      config.autoBootstrapDefaultModel ??
+      DEFAULT_MODEL_BY_PROVIDER[driver] ??
+      DEFAULT_MODEL,
+  };
+};
 
 export const resolveWelcomeBase = Effect.gen(function* () {
   const serverConfig = yield* ServerConfig;
@@ -220,7 +234,7 @@ export const resolveAutoBootstrapWelcomeTargets = Effect.gen(function* () {
         const createdAt = new Date().toISOString();
         nextProjectId = ProjectId.make(crypto.randomUUID());
         const bootstrapProjectTitle = path.basename(serverConfig.cwd) || "project";
-        nextProjectDefaultModelSelection = getAutoBootstrapDefaultModelSelection();
+        nextProjectDefaultModelSelection = getAutoBootstrapDefaultModelSelection(serverConfig);
         yield* orchestrationEngine.dispatch({
           type: "project.create",
           commandId: CommandId.make(crypto.randomUUID()),
@@ -233,7 +247,8 @@ export const resolveAutoBootstrapWelcomeTargets = Effect.gen(function* () {
       } else {
         nextProjectId = existingProject.value.id;
         nextProjectDefaultModelSelection =
-          existingProject.value.defaultModelSelection ?? getAutoBootstrapDefaultModelSelection();
+          existingProject.value.defaultModelSelection ??
+          getAutoBootstrapDefaultModelSelection(serverConfig);
       }
 
       const existingThreadId =

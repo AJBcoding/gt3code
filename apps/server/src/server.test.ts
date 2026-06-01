@@ -373,6 +373,8 @@ const buildAppUnderTest = (options?: {
       tailscaleServeEnabled: false,
       tailscaleServePort: 443,
       autoBootstrapProjectFromCwd: false,
+      autoBootstrapDefaultProvider: undefined,
+      autoBootstrapDefaultModel: undefined,
       logWebSocketEvents: false,
       ...options?.config,
     };

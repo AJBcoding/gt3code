@@ -1,6 +1,6 @@
 import * as NetService from "@t3tools/shared/Net";
 import { parsePersistedServerObservabilitySettings } from "@t3tools/shared/serverSettings";
-import { DesktopBackendBootstrap, PortSchema } from "@t3tools/contracts";
+import { DesktopBackendBootstrap, PortSchema, ProviderDriverKind } from "@t3tools/contracts";
 import * as Config from "effect/Config";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -59,6 +59,23 @@ export const bootstrapFdFlag = Flag.integer("bootstrap-fd").pipe(
 export const autoBootstrapProjectFromCwdFlag = Flag.boolean("auto-bootstrap-project-from-cwd").pipe(
   Flag.withDescription(
     "Create a project for the current working directory on startup when missing.",
+  ),
+  Flag.optional,
+);
+export const autoBootstrapDefaultProviderFlag = Flag.string(
+  "auto-bootstrap-default-provider",
+).pipe(
+  Flag.withSchema(ProviderDriverKind),
+  Flag.withDescription(
+    "Provider driver kind (e.g. codex, claudeAgent) used as the default for projects auto-bootstrapped on startup. Existing projects are unaffected.",
+  ),
+  Flag.optional,
+);
+export const autoBootstrapDefaultModelFlag = Flag.string(
+  "auto-bootstrap-default-model",
+).pipe(
+  Flag.withDescription(
+    "Model id used as the default for auto-bootstrapped projects. Falls back to the driver's built-in default when omitted.",
   ),
   Flag.optional,
 );
@@ -125,6 +142,14 @@ const EnvServerConfig = Config.all({
     Config.option,
     Config.map(Option.getOrUndefined),
   ),
+  autoBootstrapDefaultProvider: Config.schema(
+    ProviderDriverKind,
+    "T3CODE_AUTO_BOOTSTRAP_DEFAULT_PROVIDER",
+  ).pipe(Config.option, Config.map(Option.getOrUndefined)),
+  autoBootstrapDefaultModel: Config.string("T3CODE_AUTO_BOOTSTRAP_DEFAULT_MODEL").pipe(
+    Config.option,
+    Config.map(Option.getOrUndefined),
+  ),
   logWebSocketEvents: Config.boolean("T3CODE_LOG_WS_EVENTS").pipe(
     Config.option,
     Config.map(Option.getOrUndefined),
@@ -149,6 +174,8 @@ export interface CliServerFlags {
   readonly noBrowser: Option.Option<boolean>;
   readonly bootstrapFd: Option.Option<number>;
   readonly autoBootstrapProjectFromCwd: Option.Option<boolean>;
+  readonly autoBootstrapDefaultProvider: Option.Option<ProviderDriverKind>;
+  readonly autoBootstrapDefaultModel: Option.Option<string>;
   readonly logWebSocketEvents: Option.Option<boolean>;
   readonly tailscaleServeEnabled: Option.Option<boolean>;
   readonly tailscaleServePort: Option.Option<number>;
@@ -183,6 +210,8 @@ export const sharedServerCommandFlags = {
   noBrowser: noBrowserFlag,
   bootstrapFd: bootstrapFdFlag,
   autoBootstrapProjectFromCwd: autoBootstrapProjectFromCwdFlag,
+  autoBootstrapDefaultProvider: autoBootstrapDefaultProviderFlag,
+  autoBootstrapDefaultModel: autoBootstrapDefaultModelFlag,
   logWebSocketEvents: logWebSocketEventsFlag,
   tailscaleServeEnabled: tailscaleServeFlag,
   tailscaleServePort: tailscaleServePortFlag,
@@ -228,6 +257,8 @@ export const resolveServerConfig = (
       noBrowser: flags.noBrowser ?? Option.none(),
       bootstrapFd: flags.bootstrapFd ?? Option.none(),
       autoBootstrapProjectFromCwd: flags.autoBootstrapProjectFromCwd ?? Option.none(),
+      autoBootstrapDefaultProvider: flags.autoBootstrapDefaultProvider ?? Option.none(),
+      autoBootstrapDefaultModel: flags.autoBootstrapDefaultModel ?? Option.none(),
       logWebSocketEvents: flags.logWebSocketEvents ?? Option.none(),
       tailscaleServeEnabled: flags.tailscaleServeEnabled ?? Option.none(),
       tailscaleServePort: flags.tailscaleServePort ?? Option.none(),
@@ -308,6 +339,18 @@ export const resolveServerConfig = (
       ),
       () => mode === "web",
     );
+    const autoBootstrapDefaultProvider = Option.getOrUndefined(
+      resolveOptionPrecedence(
+        normalizedFlags.autoBootstrapDefaultProvider,
+        Option.fromUndefinedOr(env.autoBootstrapDefaultProvider),
+      ),
+    );
+    const autoBootstrapDefaultModel = Option.getOrUndefined(
+      resolveOptionPrecedence(
+        normalizedFlags.autoBootstrapDefaultModel,
+        Option.fromUndefinedOr(env.autoBootstrapDefaultModel),
+      ),
+    );
     const logWebSocketEvents = Option.getOrElse(
       resolveOptionPrecedence(
         normalizedFlags.logWebSocketEvents,
@@ -374,6 +417,8 @@ export const resolveServerConfig = (
       startupPresentation,
       desktopBootstrapToken,
       autoBootstrapProjectFromCwd,
+      autoBootstrapDefaultProvider,
+      autoBootstrapDefaultModel,
       logWebSocketEvents,
       tailscaleServeEnabled,
       tailscaleServePort,
@@ -397,6 +442,8 @@ export const resolveCliAuthConfig = (
       noBrowser: Option.none(),
       bootstrapFd: Option.none(),
       autoBootstrapProjectFromCwd: Option.none(),
+      autoBootstrapDefaultProvider: Option.none(),
+      autoBootstrapDefaultModel: Option.none(),
       logWebSocketEvents: Option.none(),
       tailscaleServeEnabled: Option.none(),
       tailscaleServePort: Option.none(),

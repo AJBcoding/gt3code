@@ -14,6 +14,8 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Context from "effect/Context";
 
+import type { ProviderDriverKind } from "@t3tools/contracts";
+
 export const DEFAULT_PORT = 3773;
 
 export const RuntimeMode = Schema.Literals(["web", "desktop"]);
@@ -72,6 +74,8 @@ export interface ServerConfigShape extends ServerDerivedPaths {
   readonly startupPresentation: StartupPresentation;
   readonly desktopBootstrapToken: string | undefined;
   readonly autoBootstrapProjectFromCwd: boolean;
+  readonly autoBootstrapDefaultProvider: ProviderDriverKind | undefined;
+  readonly autoBootstrapDefaultModel: string | undefined;
   readonly logWebSocketEvents: boolean;
   readonly tailscaleServeEnabled: boolean;
   readonly tailscaleServePort: number;
@@ -167,6 +171,8 @@ export class ServerConfig extends Context.Service<ServerConfig, ServerConfigShap
           ...derivedPaths,
           mode: "web",
           autoBootstrapProjectFromCwd: false,
+          autoBootstrapDefaultProvider: undefined,
+          autoBootstrapDefaultModel: undefined,
           logWebSocketEvents: false,
           tailscaleServeEnabled: false,
           tailscaleServePort: 443,
