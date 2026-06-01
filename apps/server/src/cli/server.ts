@@ -3,7 +3,8 @@ import { Command, GlobalFlag } from "effect/unstable/cli";
 
 import { ServerConfig, type StartupPresentation } from "../config.ts";
 import { runServer } from "../server.ts";
-import { type CliServerFlags, resolveServerConfig, sharedServerCommandFlags } from "./config.ts";
+import { type CliServerFlags, sharedServerCommandFlags } from "./config.ts";
+import { resolveServerConfigWithGasCity } from "./configGasCity.ts";
 
 export const runServerCommand = (
   flags: CliServerFlags,
@@ -14,7 +15,7 @@ export const runServerCommand = (
 ) =>
   Effect.gen(function* () {
     const logLevel = yield* GlobalFlag.LogLevel;
-    const config = yield* resolveServerConfig(flags, logLevel, options);
+    const config = yield* resolveServerConfigWithGasCity(flags, logLevel, options);
     return yield* runServer.pipe(Effect.provideService(ServerConfig, config));
   });
 

@@ -16,6 +16,12 @@ import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
+export {
+  type GasCityAutoBootstrapDefaults,
+  GasCityDefaultsParseError,
+  readGascityAutoBootstrapDefaults,
+} from "./defaults.ts";
+
 export const GASCITY_CONFIG_PACKAGE_NAME = "@t3tools/gascity-config";
 export const BUNDLED_GASCITY_CITY_NAMES = ["gastown", "gascity-br"] as const;
 export type BundledGascityCityName = (typeof BUNDLED_GASCITY_CITY_NAMES)[number];
