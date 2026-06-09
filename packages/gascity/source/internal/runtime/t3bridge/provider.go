@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -1955,6 +1956,80 @@ func (p *Provider) ListRunning(prefix string) ([]string, error) {
 	return names, nil
 }
 
+// deliverProjectMCP reconciles the provider-native MCP config into the agent's
+// (host-local) workdir by invoking `gc internal project-mcp`, the same command
+// stage-2 materialization appends as a PreStart. t3bridge runs no host-side
+// PreStart, so that reconcile never fires for t3bridge sessions; running it here
+// — just before the session starts, with cfg.WorkDir already finalized — gives
+// t3bridge worktree agents the same MCP delivery that tmux agents get.
+//
+// Delivery is opt-in: resolveTemplate sets GC_T3BRIDGE_MCP_DELIVER=1 only when
+// the agent has effective MCP (see cmd/gc/template_resolve.go t3bridgeDelivers).
+// Without that marker we return immediately and never spawn a subprocess, so
+// MCP-less sessions (and unit tests that build a Provider without the marker)
+// pay nothing. Best-effort: failures are logged, not fatal.
+func (p *Provider) deliverProjectMCP(cfg runtime.Config) {
+	if strings.TrimSpace(cfg.Env["GC_T3BRIDGE_MCP_DELIVER"]) != "1" {
+		return
+	}
+	workdir := strings.TrimSpace(cfg.WorkDir)
+	if workdir == "" {
+		return
+	}
+	// --agent takes the template identity (dir/name or name); GC_TEMPLATE is the
+	// template, GC_AGENT the concrete qualified identity used for template
+	// expansion. Mirror appendProjectMCPPreStart's (template, identity) split.
+	agent := firstNonEmpty(cfg.Env["GC_TEMPLATE"], cfg.Env["GC_ALIAS"], cfg.Env["GC_AGENT"])
+	if agent == "" {
+		return
+	}
+	identity := strings.TrimSpace(cfg.Env["GC_AGENT"])
+
+	// Prefer the gc binary the reconciler recorded (GC_BIN, set in
+	// resolveTemplate); fall back to the running executable, then PATH. In
+	// production the running process IS gc; GC_BIN keeps us correct even if that
+	// ever changes and avoids re-exec'ing a test binary.
+	gcBin := strings.TrimSpace(cfg.Env["GC_BIN"])
+	if gcBin == "" {
+		if exe, err := os.Executable(); err == nil && strings.TrimSpace(exe) != "" {
+			gcBin = exe
+		} else {
+			gcBin = "gc"
+		}
+	}
+	args := []string{"internal", "project-mcp", "--agent", agent, "--workdir", workdir}
+	if identity != "" {
+		args = append(args, "--identity", identity)
+	}
+	cmd := exec.Command(gcBin, args...)
+	// project-mcp resolves the city from GC_CITY_PATH (falling back to cwd); pass
+	// the session env through so it resolves the same city/rig this agent runs in.
+	cmd.Env = os.Environ()
+	for k, v := range cfg.Env {
+		cmd.Env = append(cmd.Env, k+"="+v)
+	}
+	if cityPath := strings.TrimSpace(cfg.Env["GC_CITY_PATH"]); cityPath != "" {
+		cmd.Dir = cityPath
+	}
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "t3bridge: project-mcp delivery for %s failed: %v: %s\n", agent, err, bytes.TrimSpace(out)) //nolint:errcheck // best-effort stderr
+		return
+	}
+	if trimmed := bytes.TrimSpace(out); len(trimmed) > 0 {
+		fmt.Fprintf(os.Stderr, "t3bridge: project-mcp(%s): %s\n", agent, trimmed) //nolint:errcheck // best-effort stderr
+	}
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if s := strings.TrimSpace(v); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
 // Start creates or reuses a T3 thread for the named session and dispatches the
 // startup prompt and any nudge.
 func (p *Provider) Start(_ context.Context, name string, cfg runtime.Config) error {
@@ -2069,6 +2144,16 @@ func (p *Provider) Start(_ context.Context, name string, cfg runtime.Config) err
 	cfg.Env["GC_STARTUP_ENVELOPE"] = string(envelopeJSON)
 
 	writeSessionEnvFile(cfg)
+
+	// Deliver provider-native MCP into the (host-local) agent workdir before the
+	// T3 server launches the provider with cwd=workDir. t3bridge runs no
+	// host-side PreStart, so gascity's stage-2 MCP reconcile never fires for
+	// these sessions; we invoke the same `gc internal project-mcp` command here.
+	// cfg.WorkDir is final at this point (post-rpcCreateWorktree). No-op when the
+	// agent has no effective MCP. Best-effort: a delivery failure is logged but
+	// does not block session start (the gate already validated the projection is
+	// resolvable; see cmd/gc/template_resolve.go t3bridgeDelivers).
+	p.deliverProjectMCP(cfg)
 
 	snapshot, err := p.rpcSnapshot()
 	if err != nil {

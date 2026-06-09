@@ -88,6 +88,26 @@ func buildT3BridgeStartupEnvelope(tp TemplateParams, startupPrompt string) json.
 	return json.RawMessage(data)
 }
 
+// isT3BridgeSessionProvider reports whether a city-level session provider
+// string routes sessions through the t3bridge runtime — either the native
+// "t3bridge" selector or a legacy exec:<script> shim. Unlike
+// templateParamsUseT3Bridge (which inspects resolved TemplateParams), this
+// operates on the raw provider string available during template resolution
+// (p.sessionProvider), so the MCP-delivery gate can recognize t3bridge before
+// the envelope is built. t3bridge agents deliver MCP via a direct
+// `gc internal project-mcp` run inside Provider.Start rather than via host-side
+// stage-1/stage-2 materialization, because t3bridge executes no host PreStart.
+func isT3BridgeSessionProvider(sessionProvider string) bool {
+	s := strings.TrimSpace(sessionProvider)
+	if s == "t3bridge" {
+		return true
+	}
+	if strings.HasPrefix(s, "exec:") {
+		return isLegacyT3BridgeExecScript(strings.TrimPrefix(s, "exec:"))
+	}
+	return false
+}
+
 func templateParamsUseT3Bridge(tp TemplateParams) bool {
 	sessionProvider := strings.TrimSpace(tp.EffectiveSessionProvider)
 	if sessionProvider == "" {

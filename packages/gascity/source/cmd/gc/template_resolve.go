@@ -512,6 +512,7 @@ func resolveTemplate(p *agentBuildParams, cfgAgent *config.Agent, qualifiedName 
 	if mcpProjection.Provider != "" && len(mcpCatalog.Servers) > 0 {
 		stage1Delivers := canStage1Materialize(p.sessionProvider, cfgAgent) && canonWorkDir == scopeRoot
 		stage2Delivers := isStage2EligibleSession(p.sessionProvider, cfgAgent) && canonWorkDir != scopeRoot
+		t3bridgeDelivers := isT3BridgeSessionProvider(p.sessionProvider)
 		switch {
 		case stage1Delivers || stage2Delivers:
 			fpExtra = mergeMCPFingerprintEntry(fpExtra, mcpProjection)
@@ -519,6 +520,24 @@ func resolveTemplate(p *agentBuildParams, cfgAgent *config.Agent, qualifiedName 
 				projectAgent := templateNameFor(cfgAgent, qualifiedName)
 				expandedPreStart = appendProjectMCPPreStart(expandedPreStart, projectAgent, qualifiedName, workDir)
 			}
+		case t3bridgeDelivers:
+			// t3bridge runs no host-side PreStart, so neither stage-1 (scope-root
+			// direct write) nor stage-2 (PreStart reconcile) fires. The agent
+			// workdir is host-local and the T3 server launches the provider with
+			// cwd=workDir, so the t3bridge runtime reconciles the provider-native
+			// MCP file itself by running `gc internal project-mcp` immediately
+			// before it starts the session (see
+			// internal/runtime/t3bridge.(*Provider).Start -> deliverProjectMCP).
+			// Here we only fold MCP into the session fingerprint so config drift
+			// restarts the session, exactly as stage-1/stage-2 do, and set an
+			// opt-in marker the t3bridge runtime checks before doing the actual
+			// reconcile. The marker is set ONLY when the agent has effective MCP
+			// (we are inside that guard), so the runtime never execs the reconcile
+			// for MCP-less sessions. The actual write must NOT happen here:
+			// resolveTemplate also runs under `gc start --dry-run`, which must
+			// stay side-effect free.
+			fpExtra = mergeMCPFingerprintEntry(fpExtra, mcpProjection)
+			env["GC_T3BRIDGE_MCP_DELIVER"] = "1"
 		default:
 			return TemplateParams{}, fmt.Errorf(
 				"agent %q: effective MCP cannot be delivered to workdir %q with session provider %q",
