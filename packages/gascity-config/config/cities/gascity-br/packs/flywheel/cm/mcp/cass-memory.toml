@@ -1,3 +1,0 @@
-name = "cass-memory"
-description = "CASS Memory MCP server"
-url = "http://127.0.0.1:8766/mcp"

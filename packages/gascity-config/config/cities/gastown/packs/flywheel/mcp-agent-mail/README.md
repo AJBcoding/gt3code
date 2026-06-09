@@ -16,7 +16,7 @@ Gas City packs can project MCP config, but pack-owned services are not yet
 supervised by the GC loader. Start the local server with the pack helper:
 
 ```bash
-packages/gascity-config/config/cities/gascity-br/packs/flywheel/mcp-agent-mail/scripts/start-agent-mail.sh
+packages/gascity-config/config/cities/gastown/packs/flywheel/mcp-agent-mail/scripts/start-agent-mail.sh
 ```
 
 The helper uses `$HOME/mcp_agent_mail` by default and leaves logs under
@@ -25,7 +25,7 @@ needed:
 
 ```bash
 MCP_AGENT_MAIL_REPO=/path/to/mcp_agent_mail MCP_AGENT_MAIL_PORT=8765 \
-  packages/gascity-config/config/cities/gascity-br/packs/flywheel/mcp-agent-mail/scripts/start-agent-mail.sh
+  packages/gascity-config/config/cities/gastown/packs/flywheel/mcp-agent-mail/scripts/start-agent-mail.sh
 ```
 
 Localhost unauthenticated mode is enabled by default by the server. If you

@@ -16,7 +16,7 @@ Install and start the cass-memory server:
 ```bash
 pip install cass-memory-system
 cm init
-packages/gascity-config/config/cities/gascity-br/packs/flywheel/cm/scripts/start-cm.sh
+packages/gascity-config/config/cities/gastown/packs/flywheel/cm/scripts/start-cm.sh
 ```
 
 Optional: set up nightly reflection via cron:

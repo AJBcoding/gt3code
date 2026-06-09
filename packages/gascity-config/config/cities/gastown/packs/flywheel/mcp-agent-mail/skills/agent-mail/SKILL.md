@@ -19,6 +19,6 @@ Useful MCP tools:
 - `release_file_reservations`
 - `summarize_thread`
 
-For code work, use the absolute repo root as `project_key`. For beads-rust
-polecats in this city, that is the configured `beads_rust` rig root. Use the
-bead id as `thread_id` when the message is tied to a bead.
+For code work, use the absolute repo root as `project_key` — the configured
+rig root for this city. Use the bead id as `thread_id` when the message is tied
+to a bead.
