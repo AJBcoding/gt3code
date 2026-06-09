@@ -1,6 +1,5 @@
 scope = "rig"
-provider = "codex"
-option_defaults = { model = "gpt-5.5" }
+provider = "claudeAgent"
 wake_mode = "fresh"
 work_dir = "{{.RigRoot}}/.t3-dev/worktrees/gascity/{{.CityName}}/{{.Rig}}/jj/agents/workers/{{.AgentBase}}"
 nudge = "Run gc hook; claim one routed work bead, create a JJ workspace, run only focused checks, and submit to sentinel."

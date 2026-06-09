@@ -54,6 +54,16 @@ GC_PROVIDER = "opencode"
 GC_MODEL = "kimi-for-coding/k2p6"
 GC_OPENCODE_AGENT = "build"
 
+# Claude (claudeAgent) — the appliance default engine. base = builtin:claude;
+# GC_PROVIDER routes the t3bridge session to T3 Code's claudeAgent driver
+# (same driver name defaults.toml uses for auto-bootstrap).
+[providers.claudeAgent]
+base = "builtin:claude"
+
+[providers.claudeAgent.env]
+GC_PROVIDER = "claudeAgent"
+GC_MODEL = "claude-sonnet-4-6"
+
 # Flywheel enhancement packs (cass, cm, ubs, mcp-agent-mail, agent-browser).
 # Grafted 2026-06-08 (flywheel). See packs/flywheel/all/pack.toml.
 [imports]
