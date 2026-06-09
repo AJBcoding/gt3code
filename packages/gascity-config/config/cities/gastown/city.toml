@@ -5,7 +5,7 @@ global_fragments = ["command-glossary", "operational-awareness"]
 name = "t3code"
 path = "../../../../.."
 prefix = "t3"
-includes = ["packs/jj"]
+includes = ["packs/flywheel/all", "packs/jj"]
 
 [[rigs.overrides]]
 agent = "lander"

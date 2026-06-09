@@ -1,0 +1,8 @@
+# Gas City auto-bootstrap defaults for the gastown city.
+# Read by packages/gascity-config/src/defaults.ts at <cityHome>/defaults.toml.
+# Must be present at the runtime gascity home (T3CODE_GASCITY_HOME, fallback
+# ${cwd}/.t3-dev/gascity) for fresh projects to default to Claude, not codex.
+# E2E-verified mechanism — see handoff 2026-06-08 §9.
+[t3code.auto_bootstrap]
+provider = "claudeAgent"
+model = "claude-sonnet-4-6"

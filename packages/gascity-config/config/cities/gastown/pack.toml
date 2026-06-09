@@ -54,3 +54,9 @@ GC_PROVIDER = "opencode"
 GC_MODEL = "kimi-for-coding/k2p6"
 GC_OPENCODE_AGENT = "build"
 
+# Flywheel enhancement packs (cass, cm, ubs, mcp-agent-mail, agent-browser).
+# Grafted from gascity-br 2026-06-08. See packs/flywheel/all/pack.toml.
+[imports]
+[imports.flywheel]
+source = "packs/flywheel/all"
+
