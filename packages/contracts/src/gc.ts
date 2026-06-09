@@ -1157,7 +1157,7 @@ export function groupThreadsByRigAndAgent<
       if (!isConfiguredSidebarAgent(agent)) {
         continue;
       }
-      const rigGroup = rigGroupsById.get(rigName);
+      let rigGroup = rigGroupsById.get(rigName);
       if (!rigGroup) {
         rigGroup = {
           id: rigName,
